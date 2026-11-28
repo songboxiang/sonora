@@ -136,6 +136,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   bool _showArtistInfo = false;
   bool _showAlbumInfo = false;
   bool _showQueue = false;
+  bool _showTrackInfo = false;
 
   /// Red-heart favorites and OpenSubsonic artist avatars.
   List<_FavoriteEntry> _favorites = <_FavoriteEntry>[];
@@ -1976,7 +1977,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       data: SliderTheme.of(context).copyWith(
         activeTrackColor: SonoraColors.primary,
         inactiveTrackColor: SonoraColors.line,
-        thumbColor: SonoraColors.gold,
+        thumbColor: const Color(0xB3DCB96A),
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 5,
+          elevation: 0,
+          pressedElevation: 0,
+        ),
+        trackHeight: 3,
+        overlayColor: const Color(0x227CC7A6),
         valueIndicatorColor: SonoraColors.primaryDark,
       ),
       child: Slider(
@@ -2025,6 +2033,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           size: compact ? 42 : 48,
         ),
       ],
+    );
+  }
+
+  Widget _bigScreenCompactTransport() {
+    return SonoraRoundButton(
+      icon: _status.isPlaying ? Icons.pause : Icons.play_arrow,
+      tooltip: _status.isPlaying ? "暂停" : "播放",
+      onPressed: () => unawaited(_togglePlay()),
+      prominent: true,
+      size: 46,
     );
   }
 
@@ -3592,6 +3610,23 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (_showQueue) {
       panels.add(BigScreenPanel(label: "播放列表", child: _songListPanel(_songs)));
     }
+    if (_showTrackInfo) {
+      panels.add(
+        BigScreenPanel(
+          label: "曲目资料",
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _qualityCard(),
+                if (_trackInfo.isNotEmpty) const SizedBox(height: 6),
+                _trackInfoCard(),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final audio = _audioInfo;
     final quality = <String>[];
     if (audio != null && audio.hasData) {
@@ -3614,6 +3649,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       lyricController: _lyricScroll,
       playing: _status.isPlaying,
       transport: _transportRow(compact: true),
+      compactTransport: _bigScreenCompactTransport(),
       progress: _progressSlider(),
       positionText: formatDuration(
         _seeking ? _seekValue.round() : _status.position,
@@ -3658,6 +3694,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           tooltip: "播放列表",
           active: _showQueue,
           onTap: () => setState(() => _showQueue = !_showQueue),
+        ),
+        BigScreenToggle(
+          icon: Icons.info_outline,
+          tooltip: "曲目资料",
+          active: _showTrackInfo,
+          onTap: () => setState(() => _showTrackInfo = !_showTrackInfo),
         ),
       ],
       panels: panels,
@@ -4228,6 +4270,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             () => setState(() => _showAlbumInfo = !_showAlbumInfo)),
         _smallToggle(Icons.queue_music, "播放列表", _showQueue,
             () => setState(() => _showQueue = !_showQueue)),
+        _smallToggle(Icons.info_outline, "曲目资料", _showTrackInfo,
+            () => setState(() => _showTrackInfo = !_showTrackInfo)),
       ],
     );
   }
@@ -4356,8 +4400,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                                 ),
                               ],
                             ),
-                            _qualityCard(),
-                            if (_trackInfo.isNotEmpty) _trackInfoCard(),
+                            if (_showTrackInfo) ...<Widget>[
+                              const SizedBox(height: 10),
+                              _qualityCard(),
+                              if (_trackInfo.isNotEmpty) _trackInfoCard(),
+                            ],
                           ],
                         ),
                       ),

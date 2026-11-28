@@ -75,6 +75,12 @@ ThemeData sonoraTheme() {
       activeTrackColor: SonoraColors.primary,
       inactiveTrackColor: SonoraColors.line,
       thumbColor: SonoraColors.text,
+      thumbShape: const RoundSliderThumbShape(
+        enabledThumbRadius: 6,
+        elevation: 0,
+        pressedElevation: 0,
+      ),
+      trackHeight: 4,
       overlayColor: Color(0x337CC7A6),
       valueIndicatorColor: SonoraColors.primaryDark,
     ),

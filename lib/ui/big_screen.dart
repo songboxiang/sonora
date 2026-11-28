@@ -46,6 +46,7 @@ class BigScreenScaffold extends StatefulWidget {
   final ScrollController lyricController;
   final bool playing;
   final Widget transport;
+  final Widget compactTransport;
   final Widget progress;
   final String positionText;
   final String durationText;
@@ -68,6 +69,7 @@ class BigScreenScaffold extends StatefulWidget {
     required this.lyricController,
     required this.playing,
     required this.transport,
+    required this.compactTransport,
     required this.progress,
     required this.positionText,
     required this.durationText,
@@ -86,6 +88,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
   bool _immersive = false;
+  bool _dockExpanded = false;
 
   @override
   void initState() {
@@ -229,6 +232,15 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           const Spacer(),
           for (final toggle in widget.toggles) _topIcon(toggle),
           const SizedBox(width: 8),
+          _topIcon(
+            BigScreenToggle(
+              icon: Icons.tune,
+              tooltip: _dockExpanded ? "收起控制" : "展开控制",
+              active: _dockExpanded,
+              onTap: () => setState(() => _dockExpanded = !_dockExpanded),
+            ),
+          ),
+          const SizedBox(width: 6),
           _topIcon(
             BigScreenToggle(
               icon: _immersive ? Icons.visibility : Icons.visibility_off,
@@ -581,6 +593,36 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   }
 
   Widget _dock({required bool full}) {
+    if (!_dockExpanded) {
+      return Padding(
+        key: const Key("big-screen-dock"),
+        padding: EdgeInsets.fromLTRB(full ? 28 : 14, 0, full ? 28 : 14, 14),
+        child: RepaintBoundary(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xB30D2429),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0x22FFFFFF)),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x55000000),
+                  blurRadius: 20,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(child: widget.progress),
+                const SizedBox(width: 8),
+                widget.compactTransport,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       key: const Key("big-screen-dock"),
       padding: EdgeInsets.fromLTRB(full ? 28 : 14, 0, full ? 28 : 14, 16),

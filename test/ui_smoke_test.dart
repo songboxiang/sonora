@@ -99,6 +99,10 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.byTooltip("打开播放器"));
     await tester.pumpAndSettle();
+    expect(find.text("当前播放效果"), findsNothing);
+    expect(find.byTooltip("曲目资料"), findsOneWidget);
+    await tester.tap(find.byTooltip("曲目资料"));
+    await tester.pumpAndSettle();
     expect(find.text("当前播放效果"), findsOneWidget);
     for (final label in ["输出模式", "音质", "无损", "输出"]) {
       expect(find.textContaining("$label："), findsWidgets);

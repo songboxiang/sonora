@@ -42,6 +42,10 @@ class _HarnessState extends State<_Harness> {
             key: Key("transport"),
             child: SizedBox(height: 60),
           ),
+          compactTransport: const KeyedSubtree(
+            key: Key("compact-transport"),
+            child: SizedBox(width: 46, height: 46),
+          ),
           progress: const Slider(value: 0.2, onChanged: null),
           positionText: "0:20",
           durationText: "4:00",
@@ -122,6 +126,21 @@ void main() {
     await pumpSubject(tester, lyricCount: 20, activeLyricIndex: 10);
     await tester.pumpAndSettle();
     expect(controller.offset, greaterThan(0));
+  });
+
+  testWidgets("控制坞默认精简，展开后恢复完整控制", (tester) async {
+    await pumpSubject(tester);
+    expect(find.byKey(const Key("compact-transport")), findsOneWidget);
+    expect(find.byKey(const Key("transport")), findsNothing);
+    expect(find.text("0:20"), findsNothing);
+    await tester.tap(find.byTooltip("展开控制"));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key("compact-transport")), findsNothing);
+    expect(find.byKey(const Key("transport")), findsOneWidget);
+    expect(find.text("0:20"), findsOneWidget);
+    await tester.tap(find.byTooltip("收起控制"));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key("compact-transport")), findsOneWidget);
   });
 
   testWidgets("隐藏歌词时给出明确占位", (tester) async {
