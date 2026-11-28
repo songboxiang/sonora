@@ -73,8 +73,8 @@ class MetadataCache {
     final entry = entries[key];
     if (entry == null) return null;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - entry.savedAt > maxAge.inMilliseconds ||
-        now - entry.usedAt > maxAge.inMilliseconds) {
+    if (now - entry.savedAt >= maxAge.inMilliseconds ||
+        now - entry.usedAt >= maxAge.inMilliseconds) {
       entries.remove(key);
       return null;
     }

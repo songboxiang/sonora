@@ -20,6 +20,7 @@ import "navidrome/audio.dart";
 import "navidrome/subsonic.dart";
 import "squeezelite/core_runner.dart";
 import "ui/sonora_theme.dart";
+import "ui/big_screen.dart";
 
 /// Startup auto-restore can be disabled in widget tests to avoid real network
 /// and CoreRunner side effects. Production always keeps the default true.
@@ -3534,7 +3535,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     "艺人介绍": "艺人介绍",
   };
 
-  Widget _trackInfoCard({bool fullscreen = false}) {
+  Widget _trackInfoCard() {
     if (_trackInfo.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
@@ -3545,7 +3546,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       );
     }
     return SizedBox(
-      height: fullscreen ? 380 : 230,
+      height: 230,
       child: ListView(
         children: _trackInfo.entries.map((e) {
           return Padding(
@@ -3558,7 +3559,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   child: Text(
                     _infoLabels[e.key] ?? e.key,
                     style: TextStyle(
-                      fontSize: fullscreen ? 13 : 11,
+                      fontSize: 11,
                       color: SonoraColors.text3,
                     ),
                   ),
@@ -3567,7 +3568,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   child: Text(
                     e.value,
                     style: TextStyle(
-                      fontSize: fullscreen ? 13 : 11,
+                      fontSize: 11,
                       color: SonoraColors.text,
                     ),
                   ),
@@ -3580,7 +3581,89 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
-  Widget _fullscreenBody() => _playerStage(fullscreen: true);
+  Widget _fullscreenBody() {
+    final panels = <BigScreenPanel>[];
+    if (_showArtistInfo) {
+      panels.add(BigScreenPanel(label: "艺人", child: _artistPanelBody()));
+    }
+    if (_showAlbumInfo) {
+      panels.add(BigScreenPanel(label: "专辑", child: _albumPanelBody()));
+    }
+    if (_showQueue) {
+      panels.add(BigScreenPanel(label: "播放列表", child: _songListPanel(_songs)));
+    }
+    final audio = _audioInfo;
+    final quality = <String>[];
+    if (audio != null && audio.hasData) {
+      if (audio.format.isNotEmpty) quality.add(audio.format.toUpperCase());
+      if (audio.sampleRate > 0) quality.add(audio.sampleRateText);
+      if (audio.bitDepth > 0) quality.add("${audio.bitDepth}bit");
+      if (audio.lossless) quality.add("无损");
+    }
+    return BigScreenScaffold(
+      cover: _coverProvider(900),
+      title: _status.title.isEmpty ? "未播放" : _status.title,
+      artist: _status.artist,
+      album: _status.album,
+      quality: quality.join(" · "),
+      lyrics: _lyrics
+          .map((line) => BigScreenLyric(text: line.text, timeMs: line.timeMs))
+          .toList(growable: false),
+      activeLyricIndex: _currentLyricIndex(),
+      lyricsVisible: _showLyrics,
+      lyricController: _lyricScroll,
+      playing: _status.isPlaying,
+      transport: _transportRow(compact: true),
+      progress: _progressSlider(),
+      positionText: formatDuration(
+        _seeking ? _seekValue.round() : _status.position,
+      ),
+      durationText: formatDuration(_status.duration),
+      volumeControls: Row(
+        children: <Widget>[
+          const Icon(Icons.volume_down, size: 15, color: SonoraColors.text3),
+          Expanded(
+            child: Slider(
+              value: _volume.toDouble(),
+              min: 0,
+              max: 100,
+              onChanged: (v) => setState(() => _volume = v.round()),
+              onChangeEnd: (v) => unawaited(_setVolume(v.round())),
+            ),
+          ),
+        ],
+      ),
+      modeBar: _playModeBar(compact: true),
+      toggles: <BigScreenToggle>[
+        BigScreenToggle(
+          icon: Icons.lyrics,
+          tooltip: "歌词",
+          active: _showLyrics,
+          onTap: () => setState(() => _showLyrics = !_showLyrics),
+        ),
+        BigScreenToggle(
+          icon: Icons.person_outline,
+          tooltip: "歌手信息",
+          active: _showArtistInfo,
+          onTap: () => setState(() => _showArtistInfo = !_showArtistInfo),
+        ),
+        BigScreenToggle(
+          icon: Icons.album,
+          tooltip: "专辑信息",
+          active: _showAlbumInfo,
+          onTap: () => setState(() => _showAlbumInfo = !_showAlbumInfo),
+        ),
+        BigScreenToggle(
+          icon: Icons.queue_music,
+          tooltip: "播放列表",
+          active: _showQueue,
+          onTap: () => setState(() => _showQueue = !_showQueue),
+        ),
+      ],
+      panels: panels,
+      onExit: () => Navigator.of(context).pop(),
+    );
+  }
 
   Future<void> _enterFullscreen() async {
     try {
@@ -3965,7 +4048,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
-  Widget _lyricsPanelBody({required bool fullscreen}) {
+  Widget _lyricsPanelBody() {
     if (!_showLyrics) {
       return const Center(
         child: Text(
@@ -3983,17 +4066,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       );
     }
     return ListView.builder(
-      controller: fullscreen ? _lyricScroll : null,
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: _lyrics.length,
       itemBuilder: (context, i) {
         final active = i == _currentLyricIndex();
         return Padding(
-          padding: EdgeInsets.symmetric(vertical: fullscreen ? 7 : 3),
+          padding: const EdgeInsets.symmetric(vertical: 3),
           child: Text(
             _lyrics[i].text,
             style: TextStyle(
-              fontSize: active ? (fullscreen ? 21 : 15) : (fullscreen ? 17 : 12),
+              fontSize: active ? 15 : 12,
               height: 1.4,
               color: active ? SonoraColors.primary : SonoraColors.text2,
               fontWeight: active ? FontWeight.bold : FontWeight.normal,
@@ -4090,11 +4172,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
-  Widget _immersivePanels({bool fullscreen = false}) {
+  Widget _immersivePanels() {
     final panels = <Widget>[];
     if (_showLyrics) {
       panels.add(
-        _panelShell("歌词", _lyricsPanelBody(fullscreen: fullscreen)),
+        _panelShell("歌词", _lyricsPanelBody()),
       );
     }
     if (_showArtistInfo) panels.add(_panelShell("歌手信息", _artistPanelBody()));
@@ -4150,7 +4232,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
-  Widget _playerStage({bool fullscreen = false}) {
+  Widget _playerStage() {
     final media = MediaQuery.of(context).size;
     final leftWidth = (media.width * 0.36).clamp(320.0, 420.0);
     final openPanelCount = <bool>[
@@ -4170,25 +4252,19 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Row(
                   children: <Widget>[
-                    if (!fullscreen)
-                      TextButton.icon(
-                        onPressed: () => setState(() => _playerOpen = false),
-                        icon: const Icon(Icons.arrow_back, size: 16),
-                        label: const Text("返回曲库", style: TextStyle(fontSize: 12)),
-                      ),
+                    TextButton.icon(
+                      onPressed: () => setState(() => _playerOpen = false),
+                      icon: const Icon(Icons.arrow_back, size: 16),
+                      label: const Text("返回曲库", style: TextStyle(fontSize: 12)),
+                    ),
                     const Spacer(),
                     _playModeBar(compact: true),
                     const SizedBox(width: 8),
                     IconButton(
-                      icon: Icon(
-                        fullscreen ? Icons.close_fullscreen : Icons.fullscreen,
-                        size: 19,
-                      ),
+                      icon: const Icon(Icons.fullscreen, size: 19),
                       color: SonoraColors.primary,
-                      tooltip: fullscreen ? "退出大屏模式" : "大屏模式",
-                      onPressed: fullscreen
-                          ? () => Navigator.of(context).pop()
-                          : () => unawaited(_enterFullscreen()),
+                      tooltip: "大屏模式",
+                      onPressed: () => unawaited(_enterFullscreen()),
                     ),
                   ],
                 ),
@@ -4289,7 +4365,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     if (openPanelCount > 0) ...<Widget>[
                       const SizedBox(width: 14),
                       Expanded(
-                        child: _immersivePanels(fullscreen: fullscreen),
+                        child: _immersivePanels(),
                       ),
                     ],
                   ],

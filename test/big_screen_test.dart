@@ -1,0 +1,133 @@
+// 大屏模式的独立视觉布局测试（与播放器页面解耦）。
+import "package:flutter/material.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:sonora/ui/big_screen.dart";
+
+class _Harness extends StatefulWidget {
+  final ScrollController controller;
+  final int activeLyricIndex;
+  final int lyricCount;
+  const _Harness({
+    required this.controller,
+    required this.activeLyricIndex,
+    required this.lyricCount,
+  });
+
+  @override
+  State<_Harness> createState() => _HarnessState();
+}
+
+class _HarnessState extends State<_Harness> {
+  bool _lyricsVisible = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: BigScreenScaffold(
+          cover: null,
+          title: "测试曲目",
+          artist: "测试艺人",
+          album: "测试专辑",
+          quality: "FLAC · 96kHz · 无损",
+          lyrics: List<BigScreenLyric>.generate(
+            widget.lyricCount,
+            (i) => BigScreenLyric(text: "歌词第 $i 行", timeMs: i * 1000),
+          ),
+          activeLyricIndex: widget.activeLyricIndex,
+          lyricsVisible: _lyricsVisible,
+          lyricController: widget.controller,
+          playing: false,
+          transport: const KeyedSubtree(
+            key: Key("transport"),
+            child: SizedBox(height: 60),
+          ),
+          progress: const Slider(value: 0.2, onChanged: null),
+          positionText: "0:20",
+          durationText: "4:00",
+          volumeControls: const SizedBox(width: 120, height: 30),
+          modeBar: const SizedBox(width: 120, height: 30),
+          toggles: <BigScreenToggle>[
+            BigScreenToggle(
+              icon: Icons.lyrics,
+              tooltip: "歌词",
+              active: _lyricsVisible,
+              onTap: () => setState(() => _lyricsVisible = !_lyricsVisible),
+            ),
+          ],
+          panels: const <BigScreenPanel>[],
+          onExit: () {},
+        ),
+      ),
+    );
+  }
+}
+
+void main() {
+  late ScrollController controller;
+
+  setUp(() => controller = ScrollController());
+
+  Future<void> pumpSubject(
+    WidgetTester tester, {
+    int activeLyricIndex = 0,
+    int lyricCount = 3,
+  }) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _Harness(
+        controller: controller,
+        activeLyricIndex: activeLyricIndex,
+        lyricCount: lyricCount,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("大屏展示曲目信息、歌词与控制坞", (tester) async {
+    await pumpSubject(tester);
+    expect(find.text("SONORA"), findsOneWidget);
+    expect(find.text("NOW PLAYING"), findsOneWidget);
+    expect(find.text("正在播放"), findsOneWidget);
+    expect(find.text("测试曲目"), findsWidgets);
+    expect(find.textContaining("测试艺人"), findsWidgets);
+    expect(find.text("FLAC · 96kHz · 无损"), findsOneWidget);
+    expect(find.text("歌词"), findsWidgets);
+    expect(find.text("LIVE"), findsOneWidget);
+    expect(find.text("歌词第 0 行"), findsOneWidget);
+    expect(find.byKey(const Key("big-screen-dock")), findsOneWidget);
+    expect(find.byTooltip("退出大屏"), findsOneWidget);
+    expect(find.byTooltip("沉浸模式"), findsOneWidget);
+  });
+
+  testWidgets("沉浸模式隐藏控件并轻触封面恢复", (tester) async {
+    await pumpSubject(tester);
+    expect(find.byKey(const Key("big-screen-topbar")), findsOneWidget);
+    await tester.tap(find.byKey(const Key("big-screen-cover")));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key("big-screen-topbar")), findsNothing);
+    expect(find.byKey(const Key("big-screen-dock")), findsNothing);
+    expect(find.text("轻触封面或右上角按钮显示控件"), findsOneWidget);
+    await tester.tap(find.byKey(const Key("big-screen-cover")));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key("big-screen-topbar")), findsOneWidget);
+    expect(find.byKey(const Key("big-screen-dock")), findsOneWidget);
+  });
+
+  testWidgets("歌词跟随当前行自动居中滚动", (tester) async {
+    await pumpSubject(tester, lyricCount: 20, activeLyricIndex: 0);
+    expect(controller.offset, 0);
+    await pumpSubject(tester, lyricCount: 20, activeLyricIndex: 10);
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0));
+  });
+
+  testWidgets("隐藏歌词时给出明确占位", (tester) async {
+    await pumpSubject(tester);
+    await tester.tap(find.byTooltip("歌词"));
+    await tester.pumpAndSettle();
+    expect(find.text("歌词已隐藏"), findsOneWidget);
+  });
+}

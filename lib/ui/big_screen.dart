@@ -1,0 +1,684 @@
+import "package:flutter/material.dart";
+
+import "sonora_theme.dart";
+
+/// lyric rows use a fixed extent so the active line can be centred without
+/// measuring every row during status polling.
+const double bigScreenLyricExtent = 58;
+
+class BigScreenLyric {
+  final String text;
+  final int timeMs;
+  const BigScreenLyric({required this.text, required this.timeMs});
+}
+
+class BigScreenToggle {
+  final IconData icon;
+  final String tooltip;
+  final bool active;
+  final VoidCallback onTap;
+  const BigScreenToggle({
+    required this.icon,
+    required this.tooltip,
+    required this.active,
+    required this.onTap,
+  });
+}
+
+class BigScreenPanel {
+  final String label;
+  final Widget child;
+  const BigScreenPanel({required this.label, required this.child});
+}
+
+/// A dedicated, music-first full screen experience: ambient cover canvas,
+/// oversized artwork and typography, a focused lyric roll and a glass control
+/// dock. This is intentionally not the regular player page in full screen.
+class BigScreenScaffold extends StatefulWidget {
+  final ImageProvider? cover;
+  final String title;
+  final String artist;
+  final String album;
+  final String quality;
+  final List<BigScreenLyric> lyrics;
+  final int activeLyricIndex;
+  final bool lyricsVisible;
+  final ScrollController lyricController;
+  final bool playing;
+  final Widget transport;
+  final Widget progress;
+  final String positionText;
+  final String durationText;
+  final Widget volumeControls;
+  final Widget modeBar;
+  final List<BigScreenToggle> toggles;
+  final List<BigScreenPanel> panels;
+  final VoidCallback onExit;
+
+  const BigScreenScaffold({
+    super.key,
+    required this.cover,
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.quality,
+    required this.lyrics,
+    required this.activeLyricIndex,
+    required this.lyricsVisible,
+    required this.lyricController,
+    required this.playing,
+    required this.transport,
+    required this.progress,
+    required this.positionText,
+    required this.durationText,
+    required this.volumeControls,
+    required this.modeBar,
+    required this.toggles,
+    required this.panels,
+    required this.onExit,
+  });
+
+  @override
+  State<BigScreenScaffold> createState() => _BigScreenScaffoldState();
+}
+
+class _BigScreenScaffoldState extends State<BigScreenScaffold>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+  bool _immersive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    );
+    if (widget.playing) _pulse.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant BigScreenScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playing != oldWidget.playing) {
+      if (widget.playing && !_pulse.isAnimating) {
+        _pulse.repeat(reverse: true);
+      } else if (!widget.playing) {
+        _pulse.stop();
+        _pulse.value = 0.5;
+      }
+    }
+    if (widget.activeLyricIndex != oldWidget.activeLyricIndex &&
+        widget.lyrics.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
+    }
+  }
+
+  void _scrollToActive() {
+    final controller = widget.lyricController;
+    if (!controller.hasClients || widget.activeLyricIndex < 0) return;
+    final viewport = controller.position.viewportDimension;
+    final target = widget.activeLyricIndex * bigScreenLyricExtent -
+        viewport / 2 +
+        bigScreenLyricExtent / 2;
+    controller.jumpTo(
+      target.clamp(0.0, controller.position.maxScrollExtent),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  void _toggleImmersive() => setState(() => _immersive = !_immersive);
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        SonoraBackdrop(cover: widget.cover),
+        // Cinematic vignette keeps text legible over bright cover art.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -0.18),
+              radius: 0.95,
+              colors: <Color>[Color(0x00081418), Color(0xB0081418)],
+            ),
+          ),
+        ),
+        SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final width = box.maxWidth;
+              final height = box.maxHeight;
+              final wide = width >= 980 && height >= 560;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (!_immersive) _topBar(),
+                  Expanded(
+                    child: wide
+                        ? _wideStage(width, height)
+                        : _compactStage(width, height),
+                  ),
+                  if (!_immersive) _dock(full: width >= 1180),
+                ],
+              );
+            },
+          ),
+        ),
+        if (_immersive)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 18,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0x990D2429),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0x22FFFFFF)),
+                ),
+                child: const Text(
+                  "轻触封面或右上角按钮显示控件",
+                  style: TextStyle(fontSize: 11, color: SonoraColors.text2),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _topBar() {
+    return Padding(
+      key: const Key("big-screen-topbar"),
+      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 10),
+      child: Row(
+        children: <Widget>[
+          if (widget.playing)
+            _NowPlayingPulse(animation: _pulse)
+          else
+            const SizedBox(width: 20),
+          const SizedBox(width: 10),
+          const Text(
+            "SONORA",
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 4,
+              color: SonoraColors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Text(
+            "NOW PLAYING",
+            style: TextStyle(
+              fontSize: 10,
+              letterSpacing: 2,
+              color: SonoraColors.text3,
+            ),
+          ),
+          const Spacer(),
+          for (final toggle in widget.toggles) _topIcon(toggle),
+          const SizedBox(width: 8),
+          _topIcon(
+            BigScreenToggle(
+              icon: _immersive ? Icons.visibility : Icons.visibility_off,
+              tooltip: _immersive ? "显示控件" : "沉浸模式",
+              active: _immersive,
+              onTap: _toggleImmersive,
+            ),
+          ),
+          const SizedBox(width: 6),
+          _topIcon(
+            BigScreenToggle(
+              icon: Icons.close_fullscreen,
+              tooltip: "退出大屏",
+              active: false,
+              onTap: widget.onExit,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _topIcon(BigScreenToggle toggle) {
+    return Tooltip(
+      message: toggle.tooltip,
+      child: IconButton(
+        icon: Icon(
+          toggle.icon,
+          size: 19,
+          color: toggle.active ? SonoraColors.primary : SonoraColors.text2,
+        ),
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        onPressed: toggle.onTap,
+      ),
+    );
+  }
+
+  Widget _wideStage(double width, double height) {
+    final side = (width * 0.30 < height * 0.48
+            ? width * 0.30
+            : height * 0.48)
+        .clamp(250.0, 520.0);
+    final rightWidth = (width * 0.31).clamp(340.0, 540.0);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 26),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                child: _hero(side, compact: false),
+              ),
+            ),
+          ),
+          const SizedBox(width: 30),
+          SizedBox(
+            width: rightWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(child: _lyrics()),
+                if (widget.panels.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 12),
+                  _panels(),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _compactStage(double width, double height) {
+    final side =
+        (width * 0.24 < height * 0.28 ? width * 0.24 : height * 0.28)
+            .clamp(130.0, 260.0);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _hero(side, compact: true),
+          const SizedBox(height: 16),
+          SizedBox(height: (height * 0.3).clamp(150.0, 260.0), child: _lyrics()),
+          if (widget.panels.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            SizedBox(height: 150, child: _panels()),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _hero(double side, {required bool compact}) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        if (!compact)
+          const Text(
+            "正在播放",
+            style: TextStyle(
+              fontSize: 12,
+              letterSpacing: 6,
+              color: SonoraColors.text3,
+            ),
+          ),
+        if (!compact) const SizedBox(height: 18),
+        GestureDetector(
+          key: const Key("big-screen-cover"),
+          onTap: _toggleImmersive,
+          child: Container(
+            width: side,
+            height: side,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(compact ? 18 : 28),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: const Color(0x667CC7A6),
+                  blurRadius: compact ? 50 : 90,
+                  spreadRadius: compact ? 2 : 8,
+                ),
+                const BoxShadow(
+                  color: Color(0xAA000000),
+                  blurRadius: 44,
+                  offset: Offset(0, 18),
+                ),
+              ],
+            ),
+            child: widget.cover == null
+                ? Icon(
+                    Icons.album,
+                    size: side * 0.4,
+                    color: SonoraColors.text3,
+                  )
+                : Image(
+                    image: widget.cover!,
+                    width: side,
+                    height: side,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Icons.album,
+                      size: side * 0.4,
+                      color: SonoraColors.text3,
+                    ),
+                  ),
+          ),
+        ),
+        SizedBox(height: compact ? 16 : 30),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: compact ? 420 : 720),
+          child: Text(
+            widget.title.isEmpty ? "未播放" : widget.title,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: compact ? 24 : 40,
+              fontWeight: FontWeight.w700,
+              height: 1.15,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Text(
+            <String>[
+              widget.artist,
+              widget.album,
+            ].where((value) => value.trim().isNotEmpty).join("  ·  "),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: compact ? 13 : 17,
+              color: SonoraColors.text2,
+            ),
+          ),
+        ),
+        if (widget.quality.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 16),
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0x1A7CC7A6),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0x557CC7A6)),
+            ),
+            child: Text(
+              widget.quality,
+              style: const TextStyle(
+                fontSize: 11,
+                letterSpacing: 0.6,
+                color: SonoraColors.primary,
+              ),
+            ),
+          ),
+        ],
+        if (!compact) const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget _lyrics() {
+    final body = widget.lyricsVisible && widget.lyrics.isNotEmpty
+        ? ListView.builder(
+            controller: widget.lyricController,
+            itemExtent: bigScreenLyricExtent,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            itemCount: widget.lyrics.length,
+            itemBuilder: (context, index) {
+              final active = index == widget.activeLyricIndex;
+              final future = index > widget.activeLyricIndex;
+              return SizedBox(
+                height: bigScreenLyricExtent,
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 3,
+                      height: active ? 26 : 0,
+                      decoration: BoxDecoration(
+                        color: SonoraColors.primary,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    SizedBox(width: active ? 12 : 15),
+                    Expanded(
+                      child: Text(
+                        widget.lyrics[index].text,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: active ? 22 : 17,
+                          height: 1.2,
+                          fontWeight:
+                              active ? FontWeight.w700 : FontWeight.normal,
+                          color: active
+                              ? SonoraColors.primary
+                              : future
+                                  ? SonoraColors.text3
+                                  : SonoraColors.text2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          )
+        : Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  widget.lyricsVisible ? Icons.music_note : Icons.lyrics,
+                  size: 32,
+                  color: SonoraColors.text3,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  widget.lyricsVisible ? "纯音乐 / 暂无歌词" : "歌词已隐藏",
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: SonoraColors.text3,
+                  ),
+                ),
+              ],
+            ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            const Text(
+              "歌词",
+              style: TextStyle(
+                fontSize: 13,
+                letterSpacing: 3,
+                color: SonoraColors.text2,
+              ),
+            ),
+            const Spacer(),
+            if (widget.lyricsVisible && widget.lyrics.isNotEmpty)
+              const Text(
+                "LIVE",
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 2,
+                  color: SonoraColors.gold,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: const Color(0x29081418),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0x2AFFFFFF)),
+            ),
+            child: body,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _panels() {
+    return SizedBox(
+      height: 190,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: widget.panels
+            .map((panel) => Expanded(child: _panelCard(panel)))
+            .toList(growable: false),
+      ),
+    );
+  }
+
+  Widget _panelCard(BigScreenPanel panel) {
+    return SonoraGlassPanel(
+      radius: 18,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            panel.label,
+            style: const TextStyle(
+              fontSize: 12,
+              letterSpacing: 2,
+              color: SonoraColors.primary,
+            ),
+          ),
+          const Divider(color: SonoraColors.line, height: 12),
+          Expanded(child: panel.child),
+        ],
+      ),
+    );
+  }
+
+  Widget _dock({required bool full}) {
+    return Padding(
+      key: const Key("big-screen-dock"),
+      padding: EdgeInsets.fromLTRB(full ? 28 : 14, 0, full ? 28 : 14, 16),
+      child: RepaintBoundary(
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: full ? 24 : 14,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xC40D2429),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x66000000),
+                blurRadius: 30,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    widget.progress,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        children: <Widget>[
+                          Text(
+                            widget.positionText,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: SonoraColors.text2,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            widget.durationText,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: SonoraColors.text2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 20),
+              widget.transport,
+              if (full) ...<Widget>[
+                const SizedBox(width: 20),
+                SizedBox(width: 150, child: widget.volumeControls),
+                const SizedBox(width: 10),
+                widget.modeBar,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NowPlayingPulse extends AnimatedWidget {
+  const _NowPlayingPulse({required Animation<double> animation})
+      : super(listenable: animation);
+
+  @override
+  Widget build(BuildContext context) {
+    final value = (listenable as Animation<double>).value;
+    return SizedBox(
+      width: 20,
+      height: 16,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          _bar(5 + value * 10),
+          _bar(14 - value * 8),
+          _bar(7 + value * 7),
+        ],
+      ),
+    );
+  }
+
+  Widget _bar(double height) => Container(
+        width: 3,
+        height: height,
+        decoration: BoxDecoration(
+          color: SonoraColors.primary,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      );
+}
