@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 
+import "../core/lyrics.dart";
+
 import "sonora_theme.dart";
 
 /// lyric rows use a fixed extent so the active line can be centred without
@@ -100,6 +102,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       duration: const Duration(milliseconds: 850),
     );
     if (widget.playing) _pulse.repeat(reverse: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
   }
 
   @override
@@ -113,7 +116,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         _pulse.value = 0.5;
       }
     }
-    if (widget.activeLyricIndex != oldWidget.activeLyricIndex &&
+    if ((widget.activeLyricIndex != oldWidget.activeLyricIndex ||
+            widget.lyrics.length != oldWidget.lyrics.length ||
+            widget.lyricsVisible != oldWidget.lyricsVisible) &&
         widget.lyrics.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
     }
@@ -122,13 +127,14 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   void _scrollToActive() {
     final controller = widget.lyricController;
     if (!controller.hasClients || widget.activeLyricIndex < 0) return;
-    final viewport = controller.position.viewportDimension;
-    final target = widget.activeLyricIndex * bigScreenLyricExtent -
-        viewport / 2 +
-        bigScreenLyricExtent / 2;
-    controller.jumpTo(
-      target.clamp(0.0, controller.position.maxScrollExtent),
+    final offset = lyricCenteredOffset(
+      widget.activeLyricIndex,
+      bigScreenLyricExtent,
+      controller.position.viewportDimension,
+      controller.position.maxScrollExtent,
     );
+    if ((controller.offset - offset).abs() < 0.5) return;
+    controller.jumpTo(offset);
   }
 
   @override

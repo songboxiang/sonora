@@ -120,6 +120,11 @@ void main() {
     expect(find.byKey(const Key("big-screen-dock")), findsOneWidget);
   });
 
+  testWidgets("进入大屏时直接定位到当前歌词", (tester) async {
+    await pumpSubject(tester, lyricCount: 30, activeLyricIndex: 12);
+    expect(controller.offset, greaterThan(0));
+  });
+
   testWidgets("歌词跟随当前行自动居中滚动", (tester) async {
     await pumpSubject(tester, lyricCount: 20, activeLyricIndex: 0);
     expect(controller.offset, 0);

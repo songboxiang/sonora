@@ -153,6 +153,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// Positive offset delays the displayed lyrics (lyrics run ahead of audio).
   int _lyricOffsetMs = 0;
   final ScrollController _lyricScroll = ScrollController();
+  final ScrollController _bigScreenLyricScroll = ScrollController();
+  static const double _playerLyricExtent = 32;
+  int _lastLyricScrollIndex = -1;
 
   /// Library presentation controls.
   String _libraryView = "grid";
@@ -359,6 +362,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _settingsRevision.dispose();
     _lyricScroll.dispose();
+    _bigScreenLyricScroll.dispose();
     _timer?.cancel();
     unawaited(_runner?.stop());
     unawaited(_audio?.dispose());
@@ -2425,6 +2429,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         _albumNote = "";
         _artistBio = "";
         _lyrics = const <LyricLine>[];
+        _lastLyricScrollIndex = -1;
         _trackInfo = const <String, String>{};
         _artistImages = <String, String>{};
         _artistCoverUrls = <String, String>{};
@@ -2774,6 +2779,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _lyrics = lines;
+      _lastLyricScrollIndex = -1;
       _lyricSource = "OpenSubsonic 服务端";
       _trackInfo = info;
     });
@@ -3213,6 +3219,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _albumNote = "";
       _artistBio = "";
       _lyrics = const <LyricLine>[];
+      _lastLyricScrollIndex = -1;
       _busy = false;
     });
     _log(
@@ -3562,6 +3569,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     setState(() {
       _trackInfo = <String, String>{...info, ...bios};
       _lyrics = result.lines;
+      _lastLyricScrollIndex = -1;
       _lyricSource = result.source;
     });
   }
@@ -3720,7 +3728,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       activeLyricIndex: _currentLyricIndex(),
       lyricsVisible: _showLyrics,
       lyricTools: _lyricTools(),
-      lyricController: _lyricScroll,
+      lyricController: _bigScreenLyricScroll,
       playing: _status.isPlaying,
       transport: _transportRow(compact: true),
       compactTransport: _bigScreenCompactTransport(),
@@ -4246,10 +4254,26 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
     setState(() {
       _lyrics = lines;
+      _lastLyricScrollIndex = -1;
       _lyricSource = picked.source;
       _lyricOffsetMs = 0;
     });
     _log("更换歌词：${picked.source} ${lines.length} 行");
+  }
+
+  /// Keeps the highlighted lyric around the vertical centre of the panel.
+  /// Only called after a frame so the list controller is attached.
+  void _scrollLyricToActive(int index) {
+    final controller = _lyricScroll;
+    if (!controller.hasClients || index < 0 || index >= _lyrics.length) return;
+    final offset = lyricCenteredOffset(
+      index,
+      _playerLyricExtent,
+      controller.position.viewportDimension,
+      controller.position.maxScrollExtent,
+    );
+    if ((controller.offset - offset).abs() < 0.5) return;
+    controller.jumpTo(offset);
   }
 
   Widget _lyricsPanelBody() {
@@ -4269,13 +4293,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
       );
     } else {
+      final activeIndex = _currentLyricIndex();
+      if (activeIndex != _lastLyricScrollIndex) {
+        _lastLyricScrollIndex = activeIndex;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scrollLyricToActive(activeIndex);
+        });
+      }
       body = ListView.builder(
+        controller: _lyricScroll,
+        itemExtent: _playerLyricExtent,
         padding: const EdgeInsets.symmetric(vertical: 4),
         itemCount: _lyrics.length,
         itemBuilder: (context, i) {
-          final active = i == _currentLyricIndex();
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
+          final active = i == activeIndex;
+          return Align(
+            alignment: Alignment.centerLeft,
             child: Text(
               _lyrics[i].text,
               style: TextStyle(

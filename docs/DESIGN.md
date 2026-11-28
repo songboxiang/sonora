@@ -220,3 +220,9 @@ external_player / client_stream，播放页按模式走不同路径；这一条�
 ### OpenSubsonic 内外网双地址
 
 `OpenSubsonicServer` 增加 `externalHost`。连接/切服务器/加载曲库/播放前用 3 秒 ping 依次探测内网与外网，命中即缓存该服务器实际使用的地址；host 允许 `https://域名[:端口]`，`NavidromeTarget.baseUrl` 保留 scheme。修改地址会清掉缓存强制重探。
+
+### v2.6.1 歌词自动滚动
+
+- 普通播放器歌词列表绑定独立 `ScrollController`，以固定行高 32px 布局；高亮行变化时通过 `postFrame` 把该行滚到视窗中央，切歌与换歌词会重置定位。
+- 大屏歌词改用独立控制器，避免与播放器列表同时挂载冲突；进入大屏时立即定位当前行，歌词内容/行数/可见性变化时重新居中。
+- 居中与边界钳制抽为 `lyricCenteredOffset()` 纯函数，由 `test/lyrics_scroll_test.dart` 覆盖；大屏补充「进入即定位」组件测试。

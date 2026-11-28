@@ -331,3 +331,17 @@ Future<Map<String, String>> fetchLmsBios(
   _bioCache[key] = out;
   return out;
 }
+
+/// Scroll offset that keeps a fixed-extent lyric row centred in its viewport.
+/// Clamped to the scrollable range so short lyrics never overshoot.
+double lyricCenteredOffset(
+  int index,
+  double itemExtent,
+  double viewport,
+  double maxScroll,
+) {
+  if (index < 0 || itemExtent <= 0 || viewport <= 0) return 0;
+  final target = index * itemExtent - viewport / 2 + itemExtent / 2;
+  if (target < 0) return 0;
+  return target > maxScroll ? maxScroll : target;
+}
