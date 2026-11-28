@@ -165,3 +165,24 @@ Navidrome 与 LMS 的播放模型不同：LMS 是外部播放器（squeezelite �
 直接播放 HTTP 音频流，没有「播放器注册」概念。MusicLibrary 需要 playbackMode 字段区分
 external_player / client_stream，播放页按模式走不同路径；这一条会影响 M3，需在编码前定死。
 完整方案、数据源实测、校验/回滚/清理策略见 docs/UPGRADE.md。
+
+## 12. 曲库元数据缓存策略（v2.5 起）
+
+判断：**需要缓存**。启动与切服务器时，LMS 的逐专辑封面补全和 OpenSubsonic 的
+`ping + getAlbumList2 + getArtists + getGenres` 是响应变慢的主要来源；这些结果
+在短时间内几乎不变，适合本地复用。
+
+- **缓存内容**：仅专辑/曲目/艺人/流派的元数据 JSON（`AlbumInfo` 等 `toJson`）。
+  封面与音频一律不进缓存，仍走 Flutter 图片缓存与 HTTP 流。
+- **位置与键**：`~/Library/Caches/Sonora/metadata/v1.json`；键含服务器 id
+  （`nav:<serverId>:...`）或 LMS 标记（`lms:albums:<coverMode>`），切服务器不会串数据。
+- **新鲜期**：15 分钟内命中缓存直接渲染，不发网络请求；超时则先展示缓存
+  （stale-while-revalidate），后台拉取成功后覆盖。
+- **保留时长**：7 天。超过 7 天（按写入时间与最近使用时间两者判断）的条目在启动时清理。
+- **容量上限**：序列化 JSON 8 MiB；写入时超出即按 `usedAt` 从最久未使用条目开始淘汰，
+  直到低于上限。艺人头像通常只有几十条，单独缓存 1 天、保留 30 天。
+- **垃圾清理**：启动时 `prune()` 原子重写（临时文件 + rename），损坏文件直接忽略并重建；
+  删除服务器后它的键会在 7 天内自然过期，不会留下孤儿数据。
+- **手动入口**：设置 → 服务器 →「曲库元数据缓存 → 查看 / 清理」，显示条目数、体积、
+  最旧天数，可一键清空。
+- **失败策略**：缓存读写全程 best effort，任何 IO 异常都不影响曲库加载与播放。

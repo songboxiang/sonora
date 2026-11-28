@@ -317,6 +317,39 @@ class AlbumInfo {
     ];
     return parts.join(" · ");
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "id": id,
+    "name": name,
+    "artist": artist,
+    "artistId": artistId,
+    "coverUrl": coverUrl,
+    "coverId": coverId,
+    "year": year,
+    "genre": genre,
+    "songCount": songCount,
+    "duration": duration,
+    "playCount": playCount,
+    "sortName": sortName,
+  };
+
+  static AlbumInfo fromJson(Map<String, dynamic> m) {
+    int num(String k) => int.tryParse((m[k] ?? 0).toString()) ?? 0;
+    return AlbumInfo(
+      id: (m["id"] ?? "").toString(),
+      name: (m["name"] ?? "").toString(),
+      artist: (m["artist"] ?? "").toString(),
+      artistId: (m["artistId"] ?? "").toString(),
+      coverUrl: (m["coverUrl"] ?? "").toString(),
+      coverId: (m["coverId"] ?? "").toString(),
+      year: num("year"),
+      genre: (m["genre"] ?? "").toString(),
+      songCount: num("songCount"),
+      duration: num("duration"),
+      playCount: num("playCount"),
+      sortName: (m["sortName"] ?? "").toString(),
+    );
+  }
 }
 
 class SongInfo {
@@ -372,6 +405,44 @@ class SongInfo {
     ];
     return parts.join(" · ");
   }
+
+  /// AudioInfo is intentionally not persisted: it is resolved on play.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "id": id,
+    "title": title,
+    "artist": artist,
+    "album": album,
+    "duration": duration,
+    "coverUrl": coverUrl,
+    "coverId": coverId,
+    "track": track,
+    "disc": disc,
+    "year": year,
+    "genre": genre,
+    "path": path,
+    "size": size,
+    "playCount": playCount,
+  };
+
+  static SongInfo fromJson(Map<String, dynamic> m) {
+    int num(String k) => int.tryParse((m[k] ?? 0).toString()) ?? 0;
+    return SongInfo(
+      id: (m["id"] ?? "").toString(),
+      title: (m["title"] ?? "").toString(),
+      artist: (m["artist"] ?? "").toString(),
+      album: (m["album"] ?? "").toString(),
+      duration: num("duration"),
+      coverUrl: (m["coverUrl"] ?? "").toString(),
+      coverId: (m["coverId"] ?? "").toString(),
+      track: num("track"),
+      disc: num("disc"),
+      year: num("year"),
+      genre: (m["genre"] ?? "").toString(),
+      path: (m["path"] ?? "").toString(),
+      size: num("size"),
+      playCount: num("playCount"),
+    );
+  }
 }
 
 /// One entry of an artist index (OpenSubsonic getArtists / LMS artists).
@@ -388,6 +459,22 @@ class ArtistInfo {
     this.albumCount = 0,
     this.sortName = "",
   });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "id": id,
+    "name": name,
+    "coverUrl": coverUrl,
+    "albumCount": albumCount,
+    "sortName": sortName,
+  };
+
+  static ArtistInfo fromJson(Map<String, dynamic> m) => ArtistInfo(
+    id: (m["id"] ?? "").toString(),
+    name: (m["name"] ?? "").toString(),
+    coverUrl: (m["coverUrl"] ?? "").toString(),
+    albumCount: int.tryParse((m["albumCount"] ?? 0).toString()) ?? 0,
+    sortName: (m["sortName"] ?? "").toString(),
+  );
 }
 
 /// One entry of the genre index (OpenSubsonic getGenres / LMS genres).
@@ -400,6 +487,18 @@ class GenreInfo {
     this.albumCount = 0,
     this.songCount = 0,
   });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "name": name,
+    "albumCount": albumCount,
+    "songCount": songCount,
+  };
+
+  static GenreInfo fromJson(Map<String, dynamic> m) => GenreInfo(
+    name: (m["name"] ?? "").toString(),
+    albumCount: int.tryParse((m["albumCount"] ?? 0).toString()) ?? 0,
+    songCount: int.tryParse((m["songCount"] ?? 0).toString()) ?? 0,
+  );
 }
 
 /// How the library page groups and drills down into the catalogue.

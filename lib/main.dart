@@ -13,6 +13,8 @@ import "core/updates.dart";
 import "lms/cover.dart";
 import "lms/library.dart";
 import "core/lyrics.dart";
+import "core/pinyin.dart";
+import "core/metadata_cache.dart";
 import "lms/protocol.dart";
 import "navidrome/audio.dart";
 import "navidrome/subsonic.dart";
@@ -114,6 +116,10 @@ class SonoraHome extends StatefulWidget {
 class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _settingsScaffoldKey = GlobalKey<ScaffoldState>();
+
+  /// The settings route is pushed as an overlay, so parent setState alone
+  /// cannot refresh it. Bumping this notifier keeps server switching instant.
+  final ValueNotifier<int> _settingsRevision = ValueNotifier<int>(0);
   static const _windowChannel = MethodChannel("sonora/window");
 
   /// Navigation: the library is the only main page; the player is opened by
@@ -133,6 +139,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// Red-heart favorites and OpenSubsonic artist avatars.
   List<_FavoriteEntry> _favorites = <_FavoriteEntry>[];
   Map<String, String> _artistImages = <String, String>{};
+  Map<String, String> _artistCoverUrls = <String, String>{};
   Map<String, String> _trackInfo = const <String, String>{};
   String _lyricSource = "";
   final ScrollController _lyricScroll = ScrollController();
@@ -251,6 +258,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         .map(_FavoriteEntry.fromJson)
         .whereType<_FavoriteEntry>()
         .toList();
+    if (!sonoraHeadless) metadataCache.prune();
     _lmsNameCtrl.text = _settings.lmsName;
     _host.text = _settings.lmsHost;
     _port.text = _settings.lmsPort;
@@ -338,6 +346,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _settingsRevision.dispose();
     _lyricScroll.dispose();
     _timer?.cancel();
     unawaited(_runner?.stop());
@@ -454,15 +463,37 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// otherwise the artist's album cover is used as the visual fallback.
   Future<void> _loadArtistImages() async {
     if (_activeLibrary != "navidrome") return;
+    final covers = <String, String>{};
+    for (final album in _albums) {
+      if (album.artist.isNotEmpty && album.coverUrl.isNotEmpty) {
+        covers.putIfAbsent(album.artist, () => album.coverUrl);
+      }
+    }
+    final key = "nav:${_settings.activeServerId}:artistImages";
+    final cached = metadataCache.read<Map<String, dynamic>>(
+      key,
+      maxAge: const Duration(days: 30),
+    );
+    final found = <String, String>{};
+    if (cached != null) {
+      cached.forEach((k, v) => found[k.toString()] = v.toString());
+    }
+    if (mounted) {
+      setState(() {
+        _artistCoverUrls = covers;
+        if (cached != null) _artistImages = found;
+      });
+    }
+    if (cached != null &&
+        metadataCache.isFresh(key, freshFor: const Duration(days: 1))) {
+      return;
+    }
     final target = _navidromeTarget();
     if (target == null) return;
     final ids = <String, String>{};
-    for (final a in groupAlbumsByArtist(_albums)) {
-      for (final album in _albums) {
-        if (album.artist == a.name && album.artistId.isNotEmpty) {
-          ids[a.name] = album.artistId;
-          break;
-        }
+    for (final album in _albums) {
+      if (album.artist.isNotEmpty && album.artistId.isNotEmpty) {
+        ids.putIfAbsent(album.artist, () => album.artistId);
       }
     }
     final entries = ids.entries.take(16).toList();
@@ -471,27 +502,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         (e) => fetchNavidromeArtistImage(target, e.value, onError: (_) {}),
       ),
     );
-    if (!mounted) return;
-    final found = <String, String>{};
     for (var i = 0; i < entries.length; i++) {
       if (urls[i].isNotEmpty) found[entries[i].key] = urls[i];
     }
+    metadataCache.write(key, found);
+    if (!mounted) return;
     setState(() => _artistImages = found);
   }
 
   ImageProvider? _artistAvatarProvider(String name) {
     final url = _artistImages[name];
     if (url != null && url.isNotEmpty) return NetworkImage(url);
+    final cover = _artistCoverUrls[name];
+    if (cover != null && cover.isNotEmpty) return NetworkImage(cover);
     for (final artist in _artistIndex) {
       if (artist.name == name && artist.coverUrl.isNotEmpty) {
         return NetworkImage(artist.coverUrl);
-      }
-    }
-    final source = _activeLibrary == "lms" ? _lmsAlbums : _albums;
-    for (final album in source) {
-      if (album.artist == name) {
-        final provider = _albumCoverProvider(album, 96);
-        if (provider != null) return provider;
       }
     }
     return null;
@@ -594,6 +620,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       value: valid,
       hint: const Text("选择备份版本"),
       isExpanded: true,
+      dropdownColor: SonoraColors.surface,
+      style: const TextStyle(fontSize: 12, color: SonoraColors.text),
       items: backups.map((b) {
         final when = b.createdAt.length >= 19
             ? b.createdAt.substring(0, 19).replaceFirst("T", " ")
@@ -602,7 +630,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           value: b.id,
           child: Text(
             "${b.version} · $when",
-            style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: 12, color: SonoraColors.text),
           ),
         );
       }).toList(),
@@ -943,17 +971,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       orElse: () => _settings.servers.first,
     );
     if (mounted) {
-      setState(() {
-        _settings.activeServerId = server.id;
-        _selectedServerKey = server.id;
-      });
+      setState(() => _selectedServerKey = server.id);
     } else {
-      _settings.activeServerId = server.id;
       _selectedServerKey = server.id;
     }
     _loadActiveServerIntoControllers();
     await _saveSettings();
-    await _testNavConnection();
+    _settingsRevision.value++;
   }
 
   Future<void> _testNavConnection() async {
@@ -1088,10 +1112,17 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             : null,
         hint: const Text("选择输出设备（-o）"),
         isExpanded: true,
+        dropdownColor: SonoraColors.surface,
+        style: const TextStyle(fontSize: 12, color: SonoraColors.text),
         items: _deviceOptions
             .map(
-              (d) =>
-                  DropdownMenuItem<String>(value: d.name, child: Text(d.name)),
+              (d) => DropdownMenuItem<String>(
+                value: d.name,
+                child: Text(
+                  d.name,
+                  style: const TextStyle(fontSize: 12, color: SonoraColors.text),
+                ),
+              ),
             )
             .toList(),
         onChanged: _deviceOptions.isEmpty
@@ -1117,8 +1148,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         children: coreProfiles.entries
             .map(
               (e) => FilterChip(
-                label: Text(e.value),
+                label: Text(
+                  e.value,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _coreParams.profile == e.key
+                        ? SonoraColors.background
+                        : SonoraColors.text,
+                  ),
+                ),
                 selected: _coreParams.profile == e.key,
+                selectedColor: SonoraColors.primary,
+                checkmarkColor: SonoraColors.background,
+                backgroundColor: SonoraColors.surface2,
+                side: const BorderSide(color: SonoraColors.line),
                 onSelected: (_) => _applyCoreProfile(e.key),
               ),
             )
@@ -1328,12 +1371,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }).toList();
   }
 
-  String _initialOf(String name) {
-    final v = name.trim();
-    if (v.isEmpty) return "#";
-    final first = v.substring(0, 1).toUpperCase();
-    return RegExp(r"^[A-Z]$").hasMatch(first) ? first : "#";
-  }
+  String _initialOf(String name) => initialLetter(name);
 
   String _albumInitial(AlbumInfo album) => _initialOf(album.name);
 
@@ -2138,13 +2176,23 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         coreParamHelp[key] ?? "",
-        style: const TextStyle(fontSize: 11, color: Colors.grey),
+        style: const TextStyle(fontSize: 12, color: SonoraColors.text2),
       ),
     );
   }
 
   void _loadActiveServerIntoControllers() {
-    final s = _activeServer;
+    final key = _selectedServerKey;
+    OpenSubsonicServer? s;
+    if (key != "lms") {
+      for (final item in _settings.servers) {
+        if (item.id == key) {
+          s = item;
+          break;
+        }
+      }
+      s ??= _activeServer;
+    }
     final creds = s?.credsPath ?? "";
     _navName.text = s?.name ?? "我的音乐服务器";
     _navHost.text = s?.host ?? "";
@@ -2156,7 +2204,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   void _syncActiveServerFromControllers() {
-    final s = _activeServer;
+    final key = _selectedServerKey;
+    if (key == "lms" || key.isEmpty) return;
     final name = _navName.text.trim().isEmpty
         ? "我的音乐服务器"
         : _navName.text.trim();
@@ -2168,21 +2217,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       credsPath = defaultNavCredsPath;
       _navCreds.text = credsPath;
     }
-    if (s == null) {
-      final created = OpenSubsonicServer(
-        id: "default",
-        name: name,
-        host: host,
-        user: user,
-        password: password,
-        credsPath: credsPath,
-      );
-      _settings.servers.add(created);
-      _settings.activeServerId = created.id;
-      return;
-    }
-    final index = _settings.servers.indexWhere((item) => item.id == s.id);
+    final index = _settings.servers.indexWhere((item) => item.id == key);
     if (index >= 0) {
+      final s = _settings.servers[index];
       _settings.servers[index] = s.copyWith(
         name: name,
         host: host,
@@ -2216,6 +2253,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _selectedServerKey = id;
     }
     _loadActiveServerIntoControllers();
+    _settingsRevision.value++;
     _log("已添加服务器，请修改名称与地址后保存");
   }
 
@@ -2326,6 +2364,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Future<void> _switchServer(String id) async {
     if (id == _settings.activeServerId && _activeLibrary == "navidrome") {
       _log("已经是当前服务器：$_currentServerName");
+      await _loadAlbums(force: true);
       return;
     }
     if (mounted) setState(() => _busy = true);
@@ -2335,21 +2374,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         (s) => s.id == id,
         orElse: () => _settings.servers.first,
       );
-      if (mounted) {
-        setState(() {
-          _settings.activeServerId = server.id;
-          _selectedServerKey = server.id;
-          _activeLibrary = "navidrome";
-          _source = "navidrome";
-          _audioInfo = _currentSong?.audio;
-          _albums = const <AlbumInfo>[];
-          _songs = const <SongInfo>[];
-          _albumNote = "";
-          _artistBio = "";
-          _lyrics = const <LyricLine>[];
-          _trackInfo = const <String, String>{};
-        });
-      } else {
+      void apply() {
         _settings.activeServerId = server.id;
         _selectedServerKey = server.id;
         _activeLibrary = "navidrome";
@@ -2360,11 +2385,25 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         _albumNote = "";
         _artistBio = "";
         _lyrics = const <LyricLine>[];
+        _trackInfo = const <String, String>{};
+        _artistImages = <String, String>{};
+        _artistCoverUrls = <String, String>{};
+        _libraryGrouping = LibraryGrouping.all;
+        _groupArtist = null;
+        _groupGenre = null;
+        _groupYear = null;
+        _letterFilter = "";
+      }
+      if (mounted) {
+        setState(apply);
+      } else {
+        apply();
       }
       _loadActiveServerIntoControllers();
       await _stopCore();
       await _saveSettings();
-      await _loadAlbums();
+      _settingsRevision.value++;
+      await _loadAlbums(force: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2408,12 +2447,29 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadLmsAlbums() async {
+  Future<void> _loadLmsAlbums({bool force = false}) async {
     final target = _target;
     if (target == null) {
       _log("请先连接 LMS 再加载曲库");
       return;
     }
+    final key = "lms:albums:${sonoraSkipCoverEnrichment ? 0 : 1}";
+    final cached = metadataCache.read<List<dynamic>>(key);
+    void applyCache() {
+      if (cached == null || !mounted) return;
+      setState(() {
+        _lmsAlbums = cached
+            .whereType<Map<String, dynamic>>()
+            .map(AlbumInfo.fromJson)
+            .toList();
+      });
+    }
+    if (!force && cached != null && metadataCache.isFresh(key)) {
+      applyCache();
+      _log("LMS 专辑 ${_lmsAlbums.length} 张（缓存）");
+      return;
+    }
+    applyCache();
     if (mounted) setState(() => _busy = true);
     try {
       var albums = await fetchLmsAlbums(target, onError: _log);
@@ -2425,6 +2481,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       setState(() {
         _lmsAlbums = albums;
       });
+      if (albums.isNotEmpty) {
+        metadataCache.write(key, albums.map((a) => a.toJson()).toList());
+      }
       _log("LMS 专辑 ${albums.length} 张");
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -2871,8 +2930,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final coverId = s.coverId.isNotEmpty
         ? s.coverId
         : (s.trackId == _status.trackId ? _status.coverId : "");
+    final next = s.copyWith(coverId: coverId);
+    if (next.mode == _status.mode &&
+        next.title == _status.title &&
+        next.artist == _status.artist &&
+        next.album == _status.album &&
+        next.duration == _status.duration &&
+        next.position == _status.position &&
+        next.trackId == _status.trackId &&
+        next.coverId == _status.coverId &&
+        _volume == s.volume) {
+      return;
+    }
     setState(() {
-      _status = s.copyWith(coverId: coverId);
+      _status = next;
       _volume = s.volume;
     });
     if (s.trackId.isNotEmpty && s.trackId != _lastAudioTrackId) {
@@ -2896,19 +2967,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   NavidromeTarget? _navidromeTarget() {
-    _syncActiveServerFromControllers();
-    final host = _navHost.text.trim();
-    if (host.isEmpty) {
-      _log("请先填写 OpenSubsonic 服务器地址");
-      return null;
-    }
-    var credsPath = _navCreds.text.trim();
+    final server = _activeServer;
+    var host = server?.host.trim() ?? "";
+    if (host.isEmpty) host = _navHost.text.trim();    var credsPath = server?.credsPath.trim() ?? "";
+    if (credsPath.isEmpty) credsPath = _navCreds.text.trim();
     if (credsPath.isEmpty) {
       credsPath = defaultNavCredsPath;
       _navCreds.text = credsPath;
     }
-    var user = _navUser.text.trim();
-    var pass = _navPass.text;
+    var user = server?.user.trim() ?? "";
+    var pass = server?.password ?? "";
+    if (user.isEmpty && pass.isEmpty) {
+      user = _navUser.text.trim();
+      pass = _navPass.text;
+    }
     if (user.isEmpty || pass.isEmpty) {
       final c = readCreds(credsPath);
       user = c["user"] ?? c["lms_user"] ?? "";
@@ -2931,10 +3003,53 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _loadAlbums() async {
+  Future<void> _loadAlbums({bool force = false}) async {
     final target = _navidromeTarget();
     if (target == null) return;
-    setState(() => _busy = true);
+    final sid = _settings.activeServerId;
+    final albumKey = "nav:$sid:albums";
+    final artistKey = "nav:$sid:artists";
+    final genreKey = "nav:$sid:genres";
+    final cachedAlbums = metadataCache.read<List<dynamic>>(albumKey);
+    final cachedArtists = metadataCache.read<List<dynamic>>(artistKey);
+    final cachedGenres = metadataCache.read<List<dynamic>>(genreKey);
+
+    void applyCache() {
+      if (cachedAlbums == null || !mounted) return;
+      setState(() {
+        _albums = cachedAlbums
+            .whereType<Map<String, dynamic>>()
+            .map(AlbumInfo.fromJson)
+            .toList();
+        if (cachedArtists != null) {
+          _artistIndex = cachedArtists
+              .whereType<Map<String, dynamic>>()
+              .map(ArtistInfo.fromJson)
+              .toList();
+        }
+        if (cachedGenres != null) {
+          _genreIndex = cachedGenres
+              .whereType<Map<String, dynamic>>()
+              .map(GenreInfo.fromJson)
+              .toList();
+        }
+        _libraryGrouping = LibraryGrouping.all;
+        _groupArtist = null;
+        _groupGenre = null;
+        _groupYear = null;
+        _letterFilter = "";
+        _songs = const <SongInfo>[];
+        _navConnected = true;
+        _navStatusText = "已缓存 · ${_albums.length} 张专辑";
+      });
+    }
+
+    if (!force && cachedAlbums != null && metadataCache.isFresh(albumKey)) {
+      applyCache();
+      return;
+    }
+    applyCache();
+    if (mounted) setState(() => _busy = true);
     try {
       final info = await probeNavidrome(
         target,
@@ -2962,12 +3077,27 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         _groupArtist = null;
         _groupGenre = null;
         _groupYear = null;
+        _letterFilter = "";
         _songs = const <SongInfo>[];
         _navConnected = info.reachable;
         _navStatusText = info.reachable
             ? "已连接 · ${info.version.isEmpty ? "未知版本" : info.version} · ${albums.length} 张专辑"
             : "未连接 · ${info.statusText}";
       });
+      if (info.reachable && albums.isNotEmpty) {
+        metadataCache.write(
+          albumKey,
+          albums.map((a) => a.toJson()).toList(),
+        );
+        metadataCache.write(
+          artistKey,
+          artists.map((a) => a.toJson()).toList(),
+        );
+        metadataCache.write(
+          genreKey,
+          genres.map((g) => g.toJson()).toList(),
+        );
+      }
       _log("$_currentServerName 专辑 ${albums.length} 张");
       unawaited(_loadArtistImages());
     } finally {
@@ -3042,9 +3172,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         controller: controller,
         obscureText: obscure,
         onChanged: onChanged,
+        style: const TextStyle(fontSize: 13, color: SonoraColors.text),
         decoration: InputDecoration(
           labelText: label,
+          labelStyle: const TextStyle(fontSize: 12, color: SonoraColors.text2),
+          floatingLabelStyle:
+              const TextStyle(fontSize: 11, color: SonoraColors.primary),
           border: const OutlineInputBorder(),
+          focusedBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: SonoraColors.primary),
+          ),
           isDense: true,
         ),
       ),
@@ -4016,6 +4153,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Widget _playerStage({bool fullscreen = false}) {
     final media = MediaQuery.of(context).size;
     final leftWidth = (media.width * 0.36).clamp(320.0, 420.0);
+    final openPanelCount = <bool>[
+      _showLyrics,
+      _showArtistInfo,
+      _showAlbumInfo,
+      _showQueue,
+    ].where((v) => v).length;
     return Stack(
       children: <Widget>[
         SonoraBackdrop(cover: _coverProvider(600)),
@@ -4052,9 +4195,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               ),
               Expanded(
                 child: Row(
+                  mainAxisAlignment: openPanelCount == 0
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.start,
                   children: <Widget>[
                     SizedBox(
-                      width: leftWidth,
+                      width: openPanelCount == 0
+                          ? (media.width * 0.4).clamp(320.0, 420.0)
+                          : leftWidth,
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Column(
@@ -4138,26 +4286,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        children: <Widget>[
-                          Expanded(
-                            child: _immersivePanels(fullscreen: fullscreen),
-                          ),
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: _panelToggleRow(),
-                          ),
-                        ],
+                    if (openPanelCount > 0) ...<Widget>[
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _immersivePanels(fullscreen: fullscreen),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
             ],
           ),
+        ),
+        Positioned(
+          right: 16,
+          bottom: 12,
+          child: _panelToggleRow(),
         ),
       ],
     );
@@ -4194,6 +4338,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Widget _settingsScreen() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _settingsRevision,
+      builder: (context, revision, _) => _settingsScreenBody(),
+    );
+  }
+
+  Widget _settingsScreenBody() {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -4280,9 +4431,65 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       const Text(
         "服务器列表可切换/添加/修改/删除；选中一台后，下方显示它自己的配置。"
         "本地音质参数与输出设备只属于 LMS 服务器。",
-        style: TextStyle(fontSize: 12, color: Colors.grey),
+        style: TextStyle(fontSize: 12, color: SonoraColors.text3),
+      ),
+      const Divider(),
+      Row(
+        children: <Widget>[
+          const Text(
+            "曲库元数据缓存",
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const Spacer(),
+          OutlinedButton.icon(
+            onPressed: _showCacheDialog,
+            icon: const Icon(Icons.storage_outlined, size: 16),
+            label: const Text("查看 / 清理"),
+          ),
+        ],
+      ),
+      const Text(
+        "只存曲库元数据，不存封面与音频；7 天过期、8 MiB 上限、按最近使用回收。",
+        style: TextStyle(fontSize: 11, color: SonoraColors.text3),
       ),
     ];
+  }
+
+  Future<void> _showCacheDialog() async {
+    final stats = metadataCache.stats();
+    final entries = stats["entries"] as int;
+    final bytes = stats["bytes"] as int;
+    final oldest = stats["oldestDays"] as int;
+    if (!mounted) return;
+    final clear = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: SonoraColors.surface,
+        title: const Text(
+          "曲库元数据缓存",
+          style: TextStyle(color: SonoraColors.text),
+        ),
+        content: Text(
+          "$entries 条 · ${(bytes / 1024).toStringAsFixed(1)} KiB · 最旧 $oldest 天\n"
+          "过期与超出 8 MiB 的条目会在启动时自动清理。",
+          style: const TextStyle(fontSize: 12, color: SonoraColors.text2),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text("关闭"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text("立即清理"),
+          ),
+        ],
+      ),
+    );
+    if (clear == true) {
+      metadataCache.clear();
+      _log("曲库元数据缓存已清理");
+    }
   }
 
   List<Widget> _upgradeWidgets() {

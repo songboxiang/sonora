@@ -2,6 +2,7 @@
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
+import "package:sonora/core/metadata_cache.dart";
 import "package:sonora/core/settings.dart";
 import "package:sonora/main.dart";
 
@@ -12,10 +13,12 @@ void main() {
     sonoraAutoRestore = false;
     testHome = Directory.systemTemp.createTempSync("sonora-ui-test");
     sonoraSettingsPathOverride = "${testHome.path}/settings.json";
+    sonoraCachePathOverride = "${testHome.path}/metadata.json";
   });
 
   tearDown(() {
     sonoraSettingsPathOverride = null;
+    sonoraCachePathOverride = null;
     if (testHome.existsSync()) testHome.deleteSync(recursive: true);
   });
 

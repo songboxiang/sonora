@@ -43,10 +43,12 @@ class LmsCoverImage extends ImageProvider<LmsCoverImage> {
       BytesBuilder(),
       (b, chunk) => b..add(chunk),
     );
+    // Only cap one dimension. Forcing both makes a non-square cover stretch
+    // into a square before BoxFit.cover ever sees it, which visibly distorts
+    // faces and album art.
     final codec = await ui.instantiateImageCodec(
       chunks.takeBytes(),
       targetWidth: key.size,
-      targetHeight: key.size,
     );
     final frame = await codec.getNextFrame();
     return frame.image;

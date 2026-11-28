@@ -82,37 +82,41 @@ ThemeData sonoraTheme() {
 }
 
 /// Blurred album art behind the player, matching the CSS build's .player-bg.
+/// The blur is isolated in a RepaintBoundary: status polling rebuilds the
+/// player several times a second but must not re-run the 70px blur each time.
 class SonoraBackdrop extends StatelessWidget {
   final ImageProvider? cover;
   const SonoraBackdrop({super.key, this.cover});
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          if (cover != null)
-            ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-              child: Image(
-                image: cover!,
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    return RepaintBoundary(
+      child: IgnorePointer(
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (cover != null)
+              ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(sigmaX: 70, sigmaY: 70),
+                child: Image(
+                  image: cover!,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[Color(0xDD081418), Color(0xF2081418)],
+                ),
               ),
             ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[Color(0xDD081418), Color(0xF2081418)],
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
