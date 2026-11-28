@@ -292,7 +292,14 @@ class NavidromeTarget {
   final String host;
   final SubsonicAuth auth;
 
-  String get baseUrl => "http://$host/rest";
+  /// Host may be "ip:port" (http) or a full "https://domain" URL.
+  String get baseUrl {
+    final value = host.trim();
+    if (value.startsWith("http://") || value.startsWith("https://")) {
+      return "${Uri.parse(value).origin}/rest";
+    }
+    return "http://$value/rest";
+  }
   Map<String, String> query([
     Map<String, String> extra = const <String, String>{},
   ]) => auth.query(extra);
@@ -311,10 +318,12 @@ class NavidromeSearchResult {
 Future<ServerInfo> probeNavidrome(
   NavidromeTarget target, {
   void Function(String)? onError,
+  Duration timeout = const Duration(seconds: 12),
 }) async {
   try {
     final raw = await getText(
       "${target.baseUrl}/ping?${Uri(queryParameters: target.query()).query}",
+      timeout: timeout,
     );
     return parsePing(parseJson(raw));
   } catch (e) {

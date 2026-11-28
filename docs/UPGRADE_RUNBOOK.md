@@ -1,6 +1,6 @@
 # Sonora v2 升级与回滚操作手册（一页）
 
-适用：macOS v2 分支、2.5.2+10。两条可升级轨：**程序主体** `/Applications/Sonora.app`、**Squeezelite 核心** `~/Library/Application Support/Sonora/Core/squeezelite`。LMS / Navidrome 只提示手动升级。
+适用：macOS v2 分支、2.6.0+11。两条可升级轨：**程序主体** `/Applications/Sonora.app`、**Squeezelite 核心** `~/Library/Application Support/Sonora/Core/squeezelite`。LMS / Navidrome 只提示手动升级。
 
 ## 0. 升级前确认
 

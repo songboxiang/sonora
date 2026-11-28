@@ -203,3 +203,20 @@ external_player / client_stream，播放页按模式走不同路径；这一条�
 - 大屏控制坞默认只保留细进度条与播放/暂停键，顶栏「展开控制」开关才显示时间、上一首/下一首、音量与播放模式；沉浸模式下仍整体隐藏。
 - 普通播放器底部「当前播放效果 / 曲目资料」默认收起，新增「曲目资料」开关，与歌词、歌手、专辑、播放列表并列；大屏同样可通过该开关把资料作为卡片打开。
 - 进度条滑块半径缩到 5px 并降低金色不透明度，轨道减细；全局滑块默认半径同步缩到 6px。
+
+## 14. 在线歌词与双地址服务器（v2.6.0）
+
+### 歌词来源策略
+
+- 默认只读音乐服务器歌词：LMS 走 `songinfo tags:wlc` → Music & Artist Information 插件；OpenSubsonic 走 `getLyricsBySongId`。不再自动联网覆盖服务器歌词。
+- 用户主动点歌词区「更换歌词」才联网：`lib/lyrics/online.dart` 并行搜索内置 QQ 音乐、网易云音乐、酷狗音乐，以及设置里手动添加的自定义歌词服务器；结果按来源列出，点选后下载 LRC 并应用。
+- 酷狗返回 base64 LRC，统一解码；三家接口均用 `tool/verify_lyrics_online.dart` 做过真实联网验证（不进 CI，避免外部接口导致测试不稳定）。
+- 歌词时间微调：`-0.5s / +0.5s` 按钮，正值表示歌词延后；高亮计算使用 `position - offset`，换歌词后自动归零。普通播放器与大屏歌词区共用同一组工具。
+
+### 自定义歌词服务器
+
+设置 → 服务器页底部「歌词服务器（自定义）」可增/改/删。每条配置保存名称、搜索 URL 模板与歌词 URL 模板，支持 `{query}` / `{id}` / `{accesskey}` 占位符；搜索约定返回 `songs` 数组（id/title/artist/album），歌词约定返回 `lyric` / `lrc` / `content` 或纯 LRC 文本。
+
+### OpenSubsonic 内外网双地址
+
+`OpenSubsonicServer` 增加 `externalHost`。连接/切服务器/加载曲库/播放前用 3 秒 ping 依次探测内网与外网，命中即缓存该服务器实际使用的地址；host 允许 `https://域名[:端口]`，`NavidromeTarget.baseUrl` 保留 scheme。修改地址会清掉缓存强制重探。

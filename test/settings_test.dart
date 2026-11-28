@@ -157,4 +157,46 @@ void main() {
     expect(b.playMode, "loopOne");
     expect(AppSettings.fromJson(<String, dynamic>{}).playMode, "sequential");
   });
+
+  test("OpenSubsonic 内外网双地址序列化往返", () {
+    final s = AppSettings(
+      servers: <OpenSubsonicServer>[
+        const OpenSubsonicServer(
+          id: "dual",
+          name: "双地址服务器",
+          host: "192.168.1.9:4533",
+          externalHost: "https://music.example.com:8443",
+          user: "u",
+          password: "p",
+        ),
+      ],
+      activeServerId: "dual",
+    );
+    final decoded = AppSettings.fromJson(
+      jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>,
+    );
+    expect(decoded.activeServer?.host, "192.168.1.9:4533");
+    expect(decoded.activeServer?.externalHost, "https://music.example.com:8443");
+    expect(decoded.activeServer?.copyWith(externalHost: "").externalHost, "");
+  });
+
+  test("自定义歌词服务器序列化往返", () {
+    final s = AppSettings(
+      lyricServers: <LyricServer>[
+        const LyricServer(
+          id: "custom1",
+          name: "自建歌词",
+          searchUrl: "https://lyric.example.com/search?q={query}",
+          lyricUrl: "https://lyric.example.com/lrc?id={id}",
+        ),
+      ],
+    );
+    final decoded = AppSettings.fromJson(
+      jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>,
+    );
+    expect(decoded.lyricServers.length, 1);
+    expect(decoded.lyricServers.first.name, "自建歌词");
+    expect(decoded.lyricServers.first.searchUrl, contains("{query}"));
+    expect(decoded.lyricServers.first.enabled, isTrue);
+  });
 }

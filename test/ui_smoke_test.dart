@@ -129,4 +129,25 @@ void main() {
     expect(find.text("返回曲库"), findsNothing);
     await settle(tester);
   });
+
+  testWidgets("歌词区有更换歌词入口与 0.5 秒时间微调", (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip("打开播放器"));
+    await tester.pumpAndSettle();
+    expect(find.text("更换歌词"), findsOneWidget);
+    expect(find.byTooltip("歌词提前 0.5 秒"), findsOneWidget);
+    expect(find.byTooltip("歌词延后 0.5 秒"), findsOneWidget);
+    expect(find.text("偏移 +0.0s"), findsOneWidget);
+    await tester.tap(find.byTooltip("歌词延后 0.5 秒"));
+    await tester.pumpAndSettle();
+    expect(find.text("偏移 +0.5s"), findsOneWidget);
+    await tester.tap(find.byTooltip("歌词提前 0.5 秒"));
+    await tester.tap(find.byTooltip("歌词提前 0.5 秒"));
+    await tester.pumpAndSettle();
+    expect(find.text("偏移 -0.5s"), findsOneWidget);
+    await tester.tap(find.text("重置"));
+    await tester.pumpAndSettle();
+    expect(find.text("偏移 +0.0s"), findsOneWidget);
+    await settle(tester);
+  });
 }

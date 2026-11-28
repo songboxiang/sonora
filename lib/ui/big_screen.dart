@@ -43,6 +43,7 @@ class BigScreenScaffold extends StatefulWidget {
   final List<BigScreenLyric> lyrics;
   final int activeLyricIndex;
   final bool lyricsVisible;
+  final Widget? lyricTools;
   final ScrollController lyricController;
   final bool playing;
   final Widget transport;
@@ -66,6 +67,7 @@ class BigScreenScaffold extends StatefulWidget {
     required this.lyrics,
     required this.activeLyricIndex,
     required this.lyricsVisible,
+    this.lyricTools,
     required this.lyricController,
     required this.playing,
     required this.transport,
@@ -543,6 +545,10 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           ],
         ),
         const SizedBox(height: 10),
+        if (widget.lyricTools != null) ...<Widget>[
+          widget.lyricTools!,
+          const SizedBox(height: 6),
+        ],
         Expanded(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14),

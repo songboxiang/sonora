@@ -238,6 +238,7 @@ class OpenSubsonicServer {
     required this.id,
     required this.name,
     this.host = "",
+    this.externalHost = "",
     this.user = "",
     this.password = "",
     this.credsPath = "",
@@ -245,7 +246,11 @@ class OpenSubsonicServer {
 
   final String id;
   final String name;
+  /// 内网地址（IP:端口），优先使用。
   final String host;
+
+  /// 外网地址（域名:端口，可带 https://），内网不可达时回退。
+  final String externalHost;
   final String user;
   final String password;
   final String credsPath;
@@ -254,6 +259,7 @@ class OpenSubsonicServer {
     String? id,
     String? name,
     String? host,
+    String? externalHost,
     String? user,
     String? password,
     String? credsPath,
@@ -262,6 +268,7 @@ class OpenSubsonicServer {
       id: id ?? this.id,
       name: name ?? this.name,
       host: host ?? this.host,
+      externalHost: externalHost ?? this.externalHost,
       user: user ?? this.user,
       password: password ?? this.password,
       credsPath: credsPath ?? this.credsPath,
@@ -272,6 +279,7 @@ class OpenSubsonicServer {
     "id": id,
     "name": name,
     "host": host,
+    "externalHost": externalHost,
     "user": user,
     "password": password,
     "credsPath": credsPath,
@@ -289,11 +297,64 @@ class OpenSubsonicServer {
       id: (m["id"] ?? "").toString(),
       name: (m["name"] ?? "我的音乐服务器").toString(),
       host: (m["host"] ?? "").toString(),
+      externalHost: (m["externalHost"] ?? m["backupHost"] ?? "").toString(),
       user: user,
       password: password,
       credsPath: credsPath,
     );
   }
+}
+
+/// 用户手动添加的歌词服务器。内置 QQ / 网易云 / 酷狗无需配置。
+/// 自定义服务器约定：搜索与歌词 URL 是 GET 模板，支持 {query} / {id} / {accesskey}
+/// 三个占位符；搜索返回 {"songs":[{"id","title","artist","album"}]} 或同名数组，
+/// 歌词返回 {"lyric": "LRC"} / {"lrc": "LRC"} / 纯 LRC 文本。
+class LyricServer {
+  const LyricServer({
+    required this.id,
+    required this.name,
+    required this.searchUrl,
+    required this.lyricUrl,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String name;
+  final String searchUrl;
+  final String lyricUrl;
+  final bool enabled;
+
+  LyricServer copyWith({
+    String? id,
+    String? name,
+    String? searchUrl,
+    String? lyricUrl,
+    bool? enabled,
+  }) {
+    return LyricServer(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      searchUrl: searchUrl ?? this.searchUrl,
+      lyricUrl: lyricUrl ?? this.lyricUrl,
+      enabled: enabled ?? this.enabled,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "id": id,
+    "name": name,
+    "searchUrl": searchUrl,
+    "lyricUrl": lyricUrl,
+    "enabled": enabled,
+  };
+
+  static LyricServer fromJson(Map<String, dynamic> m) => LyricServer(
+    id: (m["id"] ?? "").toString(),
+    name: (m["name"] ?? "自定义歌词源").toString(),
+    searchUrl: (m["searchUrl"] ?? "").toString(),
+    lyricUrl: (m["lyricUrl"] ?? "").toString(),
+    enabled: m["enabled"] != false,
+  );
 }
 
 /// 全部可持久化的界面配置。
@@ -313,10 +374,12 @@ class AppSettings {
     this.libraryView = "grid",
     this.librarySort = "name",
     List<dynamic>? favorites,
+    List<LyricServer>? lyricServers,
     this.appZipUrl = "",
     this.appSumsUrl = "",
     this.coreParams = const CoreParams(),
   }) : favorites = favorites ?? const <dynamic>[],
+       lyricServers = lyricServers ?? const <LyricServer>[],
        servers =
            servers ??
            <OpenSubsonicServer>[
@@ -343,6 +406,9 @@ class AppSettings {
 
   /// 红心收藏：[{"song": {...}, "source": "lms|navidrome", "serverId": "..."}]
   List<dynamic> favorites;
+
+  /// 手动添加的歌词服务器；内置源不在此列。
+  List<LyricServer> lyricServers;
   String appZipUrl;
   String appSumsUrl;
   CoreParams coreParams;
@@ -409,6 +475,7 @@ class AppSettings {
     "libraryView": libraryView,
     "librarySort": librarySort,
     "favorites": favorites,
+    "lyricServers": lyricServers.map((s) => s.toJson()).toList(),
     "appZipUrl": appZipUrl,
     "appSumsUrl": appSumsUrl,
     "coreParams": coreParams.toJson(),
@@ -463,6 +530,12 @@ class AppSettings {
       favorites: m["favorites"] is List
           ? List<dynamic>.from(m["favorites"] as List)
           : const <dynamic>[],
+      lyricServers: m["lyricServers"] is List
+          ? <LyricServer>[
+              for (final item in m["lyricServers"] as List)
+                if (item is Map<String, dynamic>) LyricServer.fromJson(item),
+            ]
+          : const <LyricServer>[],
       appZipUrl: (m["appZipUrl"] ?? "").toString(),
       appSumsUrl: (m["appSumsUrl"] ?? "").toString(),
       coreParams: m["coreParams"] is Map<String, dynamic>

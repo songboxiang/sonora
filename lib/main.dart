@@ -13,6 +13,7 @@ import "core/updates.dart";
 import "lms/cover.dart";
 import "lms/library.dart";
 import "core/lyrics.dart";
+import "lyrics/online.dart";
 import "core/pinyin.dart";
 import "core/metadata_cache.dart";
 import "lms/protocol.dart";
@@ -144,6 +145,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Map<String, String> _artistCoverUrls = <String, String>{};
   Map<String, String> _trackInfo = const <String, String>{};
   String _lyricSource = "";
+
+  /// OpenSubsonic address actually selected after LAN/WAN probing.
+  String _navResolvedHost = "";
+  String _navResolvedServerId = "";
+
+  /// Positive offset delays the displayed lyrics (lyrics run ahead of audio).
+  int _lyricOffsetMs = 0;
   final ScrollController _lyricScroll = ScrollController();
 
   /// Library presentation controls.
@@ -160,6 +168,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   );
   final _navName = TextEditingController(text: "我的音乐服务器");
   final _navHost = TextEditingController(text: "192.168.199.2:4533");
+  final _navExternalHost = TextEditingController();
   final _navCreds = TextEditingController(
     text: "/Users/song/navidrome_creds.json",
   );
@@ -363,6 +372,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _lmsNameCtrl,
       _navName,
       _navHost,
+      _navExternalHost,
       _navCreds,
       _navUser,
       _navPass,
@@ -917,9 +927,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             leading: const Icon(Icons.cloud_outlined),
             title: Text(server.name),
             subtitle: Text(
-              server.host.isEmpty
+              server.host.isEmpty && server.externalHost.isEmpty
                   ? "未设置地址"
-                  : "${server.host} · ${server.id == _settings.activeServerId ? _navStatusText : "未选中"}",
+                  : "${server.host}${server.externalHost.isNotEmpty ? " → ${server.externalHost}" : ""} · ${server.id == _settings.activeServerId ? _navStatusText : "未选中"}",
             ),
             trailing: Wrap(
               spacing: 4,
@@ -983,6 +993,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _testNavConnection() async {
+    _navResolvedHost = "";
+    _navResolvedServerId = "";
+    await _ensureNavHost();
     final target = _navidromeTarget();
     if (target == null) {
       if (mounted) {
@@ -1024,7 +1037,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         const Text("服务器配置", style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
         _field("服务器名称", _navName),
-        _field("地址（IP:端口）", _navHost),
+        _field("内网地址（IP:端口）", _navHost),
+        _field("外网地址（域名，可选）", _navExternalHost),
         _field("账号", _navUser),
         _field("密码", _navPass, obscure: true),
         _field("凭证路径（账号密码为空时读取）", _navCreds),
@@ -2215,6 +2229,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final creds = s?.credsPath ?? "";
     _navName.text = s?.name ?? "我的音乐服务器";
     _navHost.text = s?.host ?? "";
+    _navExternalHost.text = s?.externalHost ?? "";
     _navUser.text = s?.user ?? "";
     _navPass.text = s?.password ?? "";
     _navCreds.text = creds.isEmpty && (s?.user ?? "").isEmpty
@@ -2239,9 +2254,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final index = _settings.servers.indexWhere((item) => item.id == key);
     if (index >= 0) {
       final s = _settings.servers[index];
+      if (s.host != host || s.externalHost != _navExternalHost.text.trim()) {
+        _navResolvedHost = "";
+        _navResolvedServerId = "";
+      }
       _settings.servers[index] = s.copyWith(
         name: name,
         host: host,
+        externalHost: _navExternalHost.text.trim(),
         user: user,
         password: password,
         credsPath: credsPath,
@@ -2256,6 +2276,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       id: id,
       name: "新服务器 ${_settings.servers.length + 1}",
       host: _navHost.text.trim(),
+      externalHost: _navExternalHost.text.trim(),
       user: _navUser.text.trim(),
       password: _navPass.text,
       credsPath: _navCreds.text.trim(),
@@ -2718,6 +2739,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _playNavidromeSong(SongInfo song) async {
+    await _ensureNavHost();
     final target = _navidromeTarget();
     if (target == null) return;
     await _stopCore();
@@ -2938,6 +2960,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshStatus() async {
+    if (_activeLibrary == "navidrome") await _ensureNavHost();
     final target = _target;
     final id = _playerId;
     if (target == null || id == null || id.isEmpty) return;
@@ -2985,17 +3008,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     unawaited(_refreshStatus());
   }
 
-  NavidromeTarget? _navidromeTarget() {
-    final server = _activeServer;
-    var host = server?.host.trim() ?? "";
-    if (host.isEmpty) host = _navHost.text.trim();    var credsPath = server?.credsPath.trim() ?? "";
+  SubsonicAuth? _navAuth(OpenSubsonicServer server) {
+    var credsPath = server.credsPath.trim();
     if (credsPath.isEmpty) credsPath = _navCreds.text.trim();
     if (credsPath.isEmpty) {
       credsPath = defaultNavCredsPath;
       _navCreds.text = credsPath;
     }
-    var user = server?.user.trim() ?? "";
-    var pass = server?.password ?? "";
+    var user = server.user.trim();
+    var pass = server.password;
     if (user.isEmpty && pass.isEmpty) {
       user = _navUser.text.trim();
       pass = _navPass.text;
@@ -3011,18 +3032,69 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _log("OpenSubsonic 服务器 $_currentServerName 凭证不完整：$credsPath");
       return null;
     }
-    return NavidromeTarget(
-      host: host,
-      auth: SubsonicAuth(
-        user: user,
-        password: pass,
-        salt: DateTime.now().microsecondsSinceEpoch.toString(),
-        client: "Sonora",
-      ),
+    return SubsonicAuth(
+      user: user,
+      password: pass,
+      salt: DateTime.now().microsecondsSinceEpoch.toString(),
+      client: "Sonora",
     );
   }
 
+  String _navEffectiveHost(OpenSubsonicServer? server) {
+    if (server == null) return _navHost.text.trim();
+    if (_navResolvedServerId == server.id && _navResolvedHost.isNotEmpty) {
+      return _navResolvedHost;
+    }
+    final lan = server.host.trim();
+    return lan.isNotEmpty ? lan : server.externalHost.trim();
+  }
+
+  NavidromeTarget? _navTargetForHost(OpenSubsonicServer server, String host) {
+    final auth = _navAuth(server);
+    if (auth == null) return null;
+    return NavidromeTarget(host: host, auth: auth);
+  }
+
+  NavidromeTarget? _navidromeTarget() {
+    final server = _activeServer;
+    if (server == null) return null;
+    return _navTargetForHost(server, _navEffectiveHost(server));
+  }
+
+  /// Prefer the LAN address; fall back to the WAN domain when ping fails.
+  /// The chosen host is cached per server so polling does not re-probe.
+  Future<void> _ensureNavHost() async {
+    final server = _activeServer;
+    if (server == null) return;
+    if (_navResolvedServerId == server.id && _navResolvedHost.isNotEmpty) return;
+    final wan = server.externalHost.trim();
+    final hosts = <String>[
+      if (server.host.trim().isNotEmpty) server.host.trim(),
+      if (wan.isNotEmpty && wan != server.host.trim()) wan,
+    ];
+    if (hosts.isEmpty) return;
+    for (final host in hosts) {
+      final target = _navTargetForHost(server, host);
+      if (target == null) return;
+      final info = await probeNavidrome(
+        target,
+        timeout: const Duration(seconds: 3),
+        onError: (_) {},
+      );
+      if (info.reachable) {
+        _navResolvedHost = host;
+        _navResolvedServerId = server.id;
+        _log("$_currentServerName 使用地址 $host");
+        return;
+      }
+    }
+    _navResolvedHost = hosts.first;
+    _navResolvedServerId = server.id;
+    _log("$_currentServerName 内外网均不可达，暂用 ${hosts.first}");
+  }
+
   Future<void> _loadAlbums({bool force = false}) async {
+    if (_activeLibrary == "navidrome") await _ensureNavHost();
     final target = _navidromeTarget();
     if (target == null) return;
     final sid = _settings.activeServerId;
@@ -3150,7 +3222,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   int _currentLyricIndex() {
     if (_lyrics.isEmpty) return -1;
-    final ms = _status.position * 1000;
+    final ms = _status.position * 1000 - _lyricOffsetMs;
     var found = -1;
     for (var i = 0; i < _lyrics.length; i++) {
       if (_lyrics[i].timeMs <= ms) {
@@ -3477,6 +3549,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       artist: _status.artist,
       album: _status.album,
       duration: _status.duration,
+      online: false,
       onError: _log,
     );
     final bios = await fetchLmsBios(
@@ -3646,6 +3719,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           .toList(growable: false),
       activeLyricIndex: _currentLyricIndex(),
       lyricsVisible: _showLyrics,
+      lyricTools: _lyricTools(),
       lyricController: _lyricScroll,
       playing: _status.isPlaying,
       transport: _transportRow(compact: true),
@@ -4090,41 +4164,138 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  Widget _lyricTools() {
+    final seconds = _lyricOffsetMs / 1000.0;
+    final compactButton = ButtonStyle(
+      minimumSize: WidgetStateProperty.all<Size>(const Size(0, 0)),
+      padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
+        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      ),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: WidgetStateProperty.all<TextStyle>(
+        const TextStyle(fontSize: 11),
+      ),
+    );
+    return Wrap(
+      spacing: 4,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        Text(
+          "来源：${_lyricSource.isEmpty ? "音乐服务器" : _lyricSource}",
+          style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
+        ),
+        TextButton.icon(
+          onPressed: () => unawaited(_openLyricPicker()),
+          icon: const Icon(Icons.swap_horiz, size: 14),
+          label: const Text("更换歌词", style: TextStyle(fontSize: 11)),
+          style: ButtonStyle(
+            minimumSize: WidgetStateProperty.all<Size>(const Size(0, 0)),
+            padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
+              const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            ),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+        Tooltip(
+          message: "歌词提前 0.5 秒",
+          child: OutlinedButton(
+            onPressed: () => setState(() => _lyricOffsetMs -= 500),
+            style: compactButton,
+            child: const Text("-0.5s"),
+          ),
+        ),
+        Tooltip(
+          message: "歌词延后 0.5 秒",
+          child: OutlinedButton(
+            onPressed: () => setState(() => _lyricOffsetMs += 500),
+            style: compactButton,
+            child: const Text("+0.5s"),
+          ),
+        ),
+        Text(
+          "偏移 ${seconds >= 0 ? "+" : ""}${seconds.toStringAsFixed(1)}s",
+          style: const TextStyle(fontSize: 10, color: SonoraColors.text2),
+        ),
+        if (_lyricOffsetMs != 0)
+          TextButton(
+            onPressed: () => setState(() => _lyricOffsetMs = 0),
+            style: compactButton,
+            child: const Text("重置", style: TextStyle(fontSize: 11)),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _openLyricPicker() async {
+    final picked = await showDialog<_PickedLyric>(
+      context: context,
+      builder: (_) => _LyricPickerDialog(
+        title: _status.title,
+        artist: _status.artist,
+        album: _status.album,
+        durationMs: _status.duration * 1000,
+        servers: _settings.lyricServers,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final lines = parseLrc(picked.raw);
+    if (lines.isEmpty) {
+      _log("更换歌词失败：${picked.source} 没有可用歌词行");
+      return;
+    }
+    setState(() {
+      _lyrics = lines;
+      _lyricSource = picked.source;
+      _lyricOffsetMs = 0;
+    });
+    _log("更换歌词：${picked.source} ${lines.length} 行");
+  }
+
   Widget _lyricsPanelBody() {
+    late final Widget body;
     if (!_showLyrics) {
-      return const Center(
+      body = const Center(
         child: Text(
           "歌词面板已关闭",
           style: TextStyle(fontSize: 12, color: SonoraColors.text3),
         ),
       );
-    }
-    if (_lyrics.isEmpty) {
-      return const Center(
+    } else if (_lyrics.isEmpty) {
+      body = const Center(
         child: Text(
-          "请播放歌曲并在此处查看歌词。",
+          "服务器未提供歌词，点「更换歌词」从网上搜索。",
           style: TextStyle(fontSize: 12, color: SonoraColors.text3),
         ),
       );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      itemCount: _lyrics.length,
-      itemBuilder: (context, i) {
-        final active = i == _currentLyricIndex();
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Text(
-            _lyrics[i].text,
-            style: TextStyle(
-              fontSize: active ? 15 : 12,
-              height: 1.4,
-              color: active ? SonoraColors.primary : SonoraColors.text2,
-              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+    } else {
+      body = ListView.builder(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        itemCount: _lyrics.length,
+        itemBuilder: (context, i) {
+          final active = i == _currentLyricIndex();
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Text(
+              _lyrics[i].text,
+              style: TextStyle(
+                fontSize: active ? 15 : 12,
+                height: 1.4,
+                color: active ? SonoraColors.primary : SonoraColors.text2,
+                fontWeight: active ? FontWeight.bold : FontWeight.normal,
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _lyricTools(),
+        const SizedBox(height: 6),
+        Expanded(child: body),
+      ],
     );
   }
 
@@ -4575,6 +4746,26 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         "只存曲库元数据，不存封面与音频；7 天过期、8 MiB 上限、按最近使用回收。",
         style: TextStyle(fontSize: 11, color: SonoraColors.text3),
       ),
+      const Divider(),
+      Row(
+        children: <Widget>[
+          const Text(
+            "歌词服务器（自定义）",
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const Spacer(),
+          OutlinedButton.icon(
+            onPressed: () => unawaited(_showLyricServerDialog()),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text("添加"),
+          ),
+        ],
+      ),
+      const Text(
+        "默认只从音乐服务器读取歌词；歌词区点「更换歌词」时才搜索内置 QQ / 网易云 / 酷狗与下列自定义源。",
+        style: TextStyle(fontSize: 11, color: SonoraColors.text3),
+      ),
+      ..._lyricServerWidgets(),
     ];
   }
 
@@ -4842,6 +5033,349 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   ),
               ],
             ),
+    );
+  }
+
+  List<Widget> _lyricServerWidgets() {
+    final out = <Widget>[];
+    for (final server in _settings.lyricServers) {
+      out.add(
+        Card(
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.lyrics_outlined),
+            title: Text(server.name, style: const TextStyle(fontSize: 12)),
+            subtitle: Text(
+              "搜索：${server.searchUrl}\n歌词：${server.lyricUrl}",
+              style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Wrap(
+              spacing: 2,
+              children: <Widget>[
+                IconButton(
+                  tooltip: "编辑歌词服务器",
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  onPressed: () => unawaited(_showLyricServerDialog(server)),
+                ),
+                IconButton(
+                  tooltip: "删除歌词服务器",
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  onPressed: () => unawaited(_deleteLyricServer(server.id)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return out;
+  }
+
+  Future<void> _deleteLyricServer(String id) async {
+    if (!mounted) return;
+    setState(() => _settings.lyricServers.removeWhere((s) => s.id == id));
+    await _saveSettings();
+    _settingsRevision.value++;
+  }
+
+  Future<void> _showLyricServerDialog([LyricServer? existing]) async {
+    final name = TextEditingController(text: existing?.name ?? "");
+    final search = TextEditingController(text: existing?.searchUrl ?? "");
+    final lyric = TextEditingController(text: existing?.lyricUrl ?? "");
+    final fieldStyle = const TextStyle(fontSize: 12, color: SonoraColors.text);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: SonoraColors.surface,
+        title: Text(
+          existing == null ? "添加歌词服务器" : "编辑歌词服务器",
+          style: const TextStyle(color: SonoraColors.text, fontSize: 15),
+        ),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                "URL 模板支持 {query} / {id} / {accesskey}。搜索返回 songs 数组，"
+                "歌词返回 lyric / lrc / content 或纯 LRC 文本。",
+                style: TextStyle(fontSize: 11, color: SonoraColors.text3),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: name,
+                style: fieldStyle,
+                decoration: const InputDecoration(labelText: "名称", isDense: true),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: search,
+                style: fieldStyle,
+                decoration: const InputDecoration(
+                  labelText: "搜索 URL 模板",
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: lyric,
+                style: fieldStyle,
+                decoration: const InputDecoration(
+                  labelText: "歌词 URL 模板",
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text("取消"),
+          ),
+          TextButton(
+            onPressed: () {
+              if (name.text.trim().isEmpty ||
+                  search.text.trim().isEmpty ||
+                  lyric.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.of(context).pop(true);
+            },
+            child: const Text("保存"),
+          ),
+        ],
+      ),
+    );
+    final enteredName = name.text.trim();
+    final enteredSearch = search.text.trim();
+    final enteredLyric = lyric.text.trim();
+    name.dispose();
+    search.dispose();
+    lyric.dispose();
+    if (saved != true || !mounted) return;
+    final item = LyricServer(
+      id: existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      name: enteredName,
+      searchUrl: enteredSearch,
+      lyricUrl: enteredLyric,
+    );
+    setState(() {
+      final i = _settings.lyricServers.indexWhere((s) => s.id == item.id);
+      if (i >= 0) {
+        _settings.lyricServers[i] = item;
+      } else {
+        _settings.lyricServers.add(item);
+      }
+    });
+    await _saveSettings();
+    _settingsRevision.value++;
+  }
+}
+
+class _PickedLyric {
+  final String raw;
+  final String source;
+  final String id;
+  const _PickedLyric({
+    required this.raw,
+    required this.source,
+    required this.id,
+  });
+}
+
+/// Explicit online lyric picker: searches all built-in and user-defined
+/// sources, then downloads the LRC for the result the user selects.
+class _LyricPickerDialog extends StatefulWidget {
+  final String title;
+  final String artist;
+  final String album;
+  final int durationMs;
+  final List<LyricServer> servers;
+
+  const _LyricPickerDialog({
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.durationMs,
+    required this.servers,
+  });
+
+  @override
+  State<_LyricPickerDialog> createState() => _LyricPickerDialogState();
+}
+
+class _LyricPickerDialogState extends State<_LyricPickerDialog> {
+  late final TextEditingController _keyword;
+  List<LyricHit> _hits = <LyricHit>[];
+  bool _loading = true;
+  String _error = "";
+
+  @override
+  void initState() {
+    super.initState();
+    _keyword = TextEditingController(
+      text: <String>[
+        widget.title,
+        widget.artist,
+      ].where((value) => value.trim().isNotEmpty).join(" "),
+    );
+    unawaited(_search());
+  }
+
+  @override
+  void dispose() {
+    _keyword.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    setState(() {
+      _loading = true;
+      _error = "";
+      _hits = <LyricHit>[];
+    });
+    final terms =
+        _keyword.text.trim().split(RegExp(r"\s+")).where((s) => s.isNotEmpty).toList();
+    final title = terms.isNotEmpty ? terms.first : widget.title;
+    final artist = terms.length > 1 ? terms.sublist(1).join(" ") : widget.artist;
+    try {
+      final hits = await searchOnlineLyrics(
+        title: title,
+        artist: artist,
+        album: widget.album,
+        durationMs: widget.durationMs,
+        servers: widget.servers,
+      );
+      if (!mounted) return;
+      setState(() {
+        _hits = hits;
+        _loading = false;
+        if (hits.isEmpty) {
+          _error = "没有找到歌词，可换个关键词，或在设置里添加自定义歌词服务器。";
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = "搜索失败 ${e.toString().split('\n').first}";
+      });
+    }
+  }
+
+  Future<void> _choose(LyricHit hit) async {
+    setState(() => _loading = true);
+    try {
+      final raw = await fetchOnlineLyricText(hit, servers: widget.servers);
+      if (!mounted) return;
+      if (raw.trim().isEmpty) {
+        setState(() {
+          _loading = false;
+          _error = "该结果没有返回歌词内容";
+        });
+        return;
+      }
+      Navigator.of(context).pop(
+        _PickedLyric(
+          raw: raw,
+          source: "${hit.provider} · ${hit.title}",
+          id: hit.id,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = "获取歌词失败 ${e.toString().split('\n').first}";
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: SonoraColors.surface,
+      title: const Text(
+        "更换歌词",
+        style: TextStyle(color: SonoraColors.text, fontSize: 16),
+      ),
+      content: SizedBox(
+        width: 560,
+        height: 440,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _keyword,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: SonoraColors.text,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: "歌曲名 艺人",
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => unawaited(_search()),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: "搜索歌词",
+                  icon: const Icon(Icons.search, color: SonoraColors.primary),
+                  onPressed: () => unawaited(_search()),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (_loading) const LinearProgressIndicator(minHeight: 2),
+            if (!_loading && _error.isNotEmpty)
+              Text(
+                _error,
+                style: const TextStyle(fontSize: 11, color: SonoraColors.gold),
+              ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _hits.length,
+                itemBuilder: (context, i) {
+                  final hit = _hits[i];
+                  return ListTile(
+                    dense: true,
+                    title: Text(
+                      hit.title.isEmpty ? hit.label : hit.title,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: SonoraColors.text,
+                      ),
+                    ),
+                    subtitle: Text(
+                      "${hit.provider} · ${hit.label}",
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: SonoraColors.text3,
+                      ),
+                    ),
+                    onTap: () => unawaited(_choose(hit)),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text("取消"),
+        ),
+      ],
     );
   }
 }
