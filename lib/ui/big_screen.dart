@@ -50,6 +50,7 @@ class BigScreenScaffold extends StatefulWidget {
   final bool playing;
   final Widget transport;
   final Widget compactTransport;
+  final Widget? immersiveTransport;
   final Widget progress;
   final String positionText;
   final String durationText;
@@ -74,6 +75,7 @@ class BigScreenScaffold extends StatefulWidget {
     required this.playing,
     required this.transport,
     required this.compactTransport,
+    this.immersiveTransport,
     required this.progress,
     required this.positionText,
     required this.durationText,
@@ -185,23 +187,21 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           Positioned(
             left: 0,
             right: 0,
-            bottom: 18,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
+            bottom: 20,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (widget.immersiveTransport != null)
+                  RepaintBoundary(child: widget.immersiveTransport!),
+                const SizedBox(height: 12),
+                const Text(
+                  "轻触封面或右上角按钮显示更多控件",
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: SonoraColors.text2,
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: const Color(0x990D2429),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0x22FFFFFF)),
-                ),
-                child: const Text(
-                  "轻触封面或右上角按钮显示控件",
-                  style: TextStyle(fontSize: 11, color: SonoraColors.text2),
-                ),
-              ),
+              ],
             ),
           ),
       ],
@@ -252,7 +252,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           _topIcon(
             BigScreenToggle(
               icon: _immersive ? Icons.visibility : Icons.visibility_off,
-              tooltip: _immersive ? "显示控件" : "沉浸模式",
+              tooltip: _immersive ? "退出专注模式" : "专注模式",
               active: _immersive,
               onTap: _toggleImmersive,
             ),

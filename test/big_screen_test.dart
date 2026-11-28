@@ -46,6 +46,10 @@ class _HarnessState extends State<_Harness> {
             key: Key("compact-transport"),
             child: SizedBox(width: 46, height: 46),
           ),
+          immersiveTransport: const KeyedSubtree(
+            key: Key("immersive-transport"),
+            child: SizedBox(width: 180, height: 58),
+          ),
           progress: const Slider(value: 0.2, onChanged: null),
           positionText: "0:20",
           durationText: "4:00",
@@ -103,7 +107,7 @@ void main() {
     expect(find.text("歌词第 0 行"), findsOneWidget);
     expect(find.byKey(const Key("big-screen-dock")), findsOneWidget);
     expect(find.byTooltip("退出大屏"), findsOneWidget);
-    expect(find.byTooltip("沉浸模式"), findsOneWidget);
+    expect(find.byTooltip("专注模式"), findsOneWidget);
   });
 
   testWidgets("沉浸模式隐藏控件并轻触封面恢复", (tester) async {
@@ -113,7 +117,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key("big-screen-topbar")), findsNothing);
     expect(find.byKey(const Key("big-screen-dock")), findsNothing);
-    expect(find.text("轻触封面或右上角按钮显示控件"), findsOneWidget);
+    expect(find.byKey(const Key("immersive-transport")), findsOneWidget);
+    expect(find.text("轻触封面或右上角按钮显示更多控件"), findsOneWidget);
     await tester.tap(find.byKey(const Key("big-screen-cover")));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key("big-screen-topbar")), findsOneWidget);

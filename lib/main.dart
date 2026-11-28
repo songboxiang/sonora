@@ -149,6 +149,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// OpenSubsonic address actually selected after LAN/WAN probing.
   String _navResolvedHost = "";
   String _navResolvedServerId = "";
+  ServerInfo? _navLastProbe;
 
   /// Positive offset delays the displayed lyrics (lyrics run ahead of audio).
   int _lyricOffsetMs = 0;
@@ -944,7 +945,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   TextButton(
                     onPressed: _busy
                         ? null
-                        : () => unawaited(_switchServer(server.id)),
+                        : () => unawaited(() async {
+                            try {
+                              await _switchServer(server.id);
+                            } finally {
+                              final nav = _settingsScaffoldKey.currentContext;
+                              if (nav != null && nav.mounted) {
+                                Navigator.of(nav).pop();
+                              }
+                            }
+                          }()),
                     child: const Text("切换"),
                   ),
                 TextButton(
@@ -2261,6 +2271,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (s.host != host || s.externalHost != _navExternalHost.text.trim()) {
         _navResolvedHost = "";
         _navResolvedServerId = "";
+        _navLastProbe = null;
       }
       _settings.servers[index] = s.copyWith(
         name: name,
@@ -2406,12 +2417,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _switchServer(String id) async {
-    if (id == _settings.activeServerId && _activeLibrary == "navidrome") {
-      _log("已经是当前服务器：$_currentServerName");
-      await _loadAlbums(force: true);
-      return;
-    }
-    if (mounted) setState(() => _busy = true);
+    final requested = _settings.servers.firstWhere(
+      (s) => s.id == id,
+      orElse: () => _settings.servers.first,
+    );
+    if (!mounted) return;
+    // Settings is a pushed route: refresh both the parent tree and its own
+    // notifier so the switch is visible before any network work begins.
+    setState(() {
+      _busy = true;
+      _navResolvedHost = "";
+      _navResolvedServerId = "";
+      _navLastProbe = null;
+      _navConnected = false;
+      _navStatusText = "正在切换到 ${requested.name}…";
+    });
+    _settingsRevision.value++;
     try {
       _syncActiveServerFromControllers();
       final server = _settings.servers.firstWhere(
@@ -2439,16 +2460,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         _groupYear = null;
         _letterFilter = "";
       }
-      if (mounted) {
-        setState(apply);
-      } else {
-        apply();
-      }
+
+      setState(apply);
       _loadActiveServerIntoControllers();
       await _stopCore();
       await _saveSettings();
       _settingsRevision.value++;
       await _loadAlbums(force: true);
+      if (mounted) _settingsRevision.value++;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2471,6 +2490,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           _selectedServerKey = "lms";
           _audioInfo = const AudioInfo();
           _lastAudioTrackId = "";
+          _navResolvedHost = "";
+          _navResolvedServerId = "";
+          _navLastProbe = null;
         });
         _log("切换到 LMS 曲库，自动开启引擎");
         await _connect();
@@ -2482,6 +2504,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           _activeLibrary = "navidrome";
           _source = "navidrome";
           _audioInfo = _currentSong?.audio;
+          _navResolvedHost = "";
+          _navResolvedServerId = "";
+          _navLastProbe = null;
         });
         _log("切换到 OpenSubsonic 曲库（$_currentServerName），引擎已自动关闭");
         await _loadAlbums();
@@ -3087,6 +3112,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         timeout: const Duration(seconds: 3),
         onError: (_) {},
       );
+      _navLastProbe = info;
       if (info.reachable) {
         _navResolvedHost = host;
         _navResolvedServerId = server.id;
@@ -3148,10 +3174,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     applyCache();
     if (mounted) setState(() => _busy = true);
     try {
-      final info = await probeNavidrome(
-        target,
-        onError: (m) => _log("OpenSubsonic $m"),
-      );
+      final info = _navLastProbe ??
+          await probeNavidrome(
+            target,
+            timeout: const Duration(seconds: 8),
+            onError: (m) => _log("OpenSubsonic $m"),
+          );
+      _navLastProbe = info;
       _log(
         "OpenSubsonic 服务器 $_currentServerName "
         "${info.version.isEmpty ? "未知版本" : info.version} "
@@ -3732,6 +3761,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       playing: _status.isPlaying,
       transport: _transportRow(compact: true),
       compactTransport: _bigScreenCompactTransport(),
+      immersiveTransport: _transportRow(compact: true),
       progress: _progressSlider(),
       positionText: formatDuration(
         _seeking ? _seekValue.round() : _status.position,
