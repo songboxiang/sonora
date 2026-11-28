@@ -515,6 +515,23 @@ Future<String> fetchNavidromeArtistBio(
   }
 }
 
+Future<String> fetchNavidromeArtistImage(
+  NavidromeTarget target,
+  String artistId, {
+  void Function(String)? onError,
+}) async {
+  if (artistId.isEmpty) return "";
+  try {
+    final q = Uri(queryParameters: target.query({"id": artistId})).query;
+    return parseArtistImageUrl(
+      parseJson(await getText("${target.baseUrl}/getArtistInfo2?$q")),
+    );
+  } catch (e) {
+    onError?.call("艺人头像 ${e.toString().split('\n').first}");
+    return "";
+  }
+}
+
 Future<List<LyricLine>> fetchNavidromeLyrics(
   NavidromeTarget target,
   String songId, {

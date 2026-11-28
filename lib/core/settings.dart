@@ -312,10 +312,12 @@ class AppSettings {
     this.playMode = "sequential",
     this.libraryView = "grid",
     this.librarySort = "name",
+    List<dynamic>? favorites,
     this.appZipUrl = "",
     this.appSumsUrl = "",
     this.coreParams = const CoreParams(),
-  }) : servers =
+  }) : favorites = favorites ?? const <dynamic>[],
+       servers =
            servers ??
            <OpenSubsonicServer>[
              const OpenSubsonicServer(
@@ -338,6 +340,9 @@ class AppSettings {
   String playMode;
   String libraryView;
   String librarySort;
+
+  /// 红心收藏：[{"song": {...}, "source": "lms|navidrome", "serverId": "..."}]
+  List<dynamic> favorites;
   String appZipUrl;
   String appSumsUrl;
   CoreParams coreParams;
@@ -403,6 +408,7 @@ class AppSettings {
     "playMode": playMode,
     "libraryView": libraryView,
     "librarySort": librarySort,
+    "favorites": favorites,
     "appZipUrl": appZipUrl,
     "appSumsUrl": appSumsUrl,
     "coreParams": coreParams.toJson(),
@@ -454,6 +460,9 @@ class AppSettings {
       playMode: (m["playMode"] ?? "sequential").toString(),
       libraryView: (m["libraryView"] ?? "grid").toString(),
       librarySort: (m["librarySort"] ?? "name").toString(),
+      favorites: m["favorites"] is List
+          ? List<dynamic>.from(m["favorites"] as List)
+          : const <dynamic>[],
       appZipUrl: (m["appZipUrl"] ?? "").toString(),
       appSumsUrl: (m["appSumsUrl"] ?? "").toString(),
       coreParams: m["coreParams"] is Map<String, dynamic>

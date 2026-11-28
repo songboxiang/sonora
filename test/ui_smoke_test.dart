@@ -1,4 +1,4 @@
-// UI 层冒烟测试：主页只保留曲库/播放，服务器与升级收进设置页。
+// UI 层冒烟测试：单曲库主界面 + 底部固定播放器 + 点击封面进入播放器。
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
@@ -29,15 +29,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets("主页只有曲库和播放，设置入口在右上角", (tester) async {
+  testWidgets("主页只有曲库，播放器从底部封面进入", (tester) async {
     await pumpApp(tester);
     expect(find.text("Sonora v2"), findsOneWidget);
-    expect(find.text("曲库"), findsWidgets);
-    expect(find.text("播放"), findsWidgets);
+    expect(find.text("播放"), findsNothing);
+    expect(find.byTooltip("打开播放器"), findsOneWidget);
+    expect(find.byTooltip("播放队列"), findsWidgets);
     expect(find.text("连接"), findsNothing);
     expect(find.text("升级"), findsNothing);
     expect(find.byTooltip("设置（服务器与升级）"), findsOneWidget);
-    expect(find.byTooltip("折叠为小封面"), findsOneWidget);
     await settle(tester);
   });
 
@@ -75,13 +75,14 @@ void main() {
     await settle(tester);
   });
 
-  testWidgets("曲库页只保留曲库功能与连接状态", (tester) async {
+  testWidgets("曲库页保留工具栏与我的收藏入口", (tester) async {
     await pumpApp(tester);
     expect(find.textContaining("连接状态"), findsOneWidget);
     expect(find.text("加载专辑"), findsOneWidget);
     expect(find.byTooltip("大图标"), findsOneWidget);
     expect(find.byTooltip("列表"), findsOneWidget);
     expect(find.text("排序"), findsOneWidget);
+    expect(find.textContaining("我的收藏"), findsWidgets);
     expect(find.text("曲库轨道"), findsNothing);
     expect(
       find.text("搜索歌曲 / 专辑").evaluate().isNotEmpty ||
@@ -91,29 +92,34 @@ void main() {
     await settle(tester);
   });
 
-  testWidgets("播放页渲染音质、歌词、资料与模式开关", (tester) async {
+  testWidgets("播放器页有四向面板开关与音质卡片", (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text("播放").first);
+    await tester.tap(find.byTooltip("打开播放器"));
     await tester.pumpAndSettle();
     expect(find.text("当前播放效果"), findsOneWidget);
     for (final label in ["输出模式", "音质", "无损", "输出"]) {
       expect(find.textContaining("$label："), findsWidgets);
     }
     expect(find.text("歌词"), findsOneWidget);
-    expect(find.text("曲目资料"), findsOneWidget);
+    for (final tip in ["歌手信息", "专辑信息", "播放列表"]) {
+      expect(find.byTooltip(tip), findsWidgets);
+    }
     for (final tip in ["顺序播放", "列表循环", "单曲循环", "随机播放"]) {
       expect(find.byTooltip(tip), findsWidgets);
     }
     expect(find.byTooltip("大屏模式"), findsOneWidget);
-    expect(find.byTooltip("折叠为小封面"), findsNothing);
+    expect(find.text("返回曲库"), findsOneWidget);
     await settle(tester);
   });
 
-  testWidgets("迷你播放器可折叠为小封面", (tester) async {
+  testWidgets("播放器可返回曲库", (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.byTooltip("折叠为小封面"));
+    await tester.tap(find.byTooltip("打开播放器"));
     await tester.pumpAndSettle();
-    expect(find.byTooltip("折叠为小封面"), findsNothing);
+    await tester.tap(find.text("返回曲库"));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip("打开播放器"), findsOneWidget);
+    expect(find.text("返回曲库"), findsNothing);
     await settle(tester);
   });
 }

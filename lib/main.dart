@@ -27,6 +27,68 @@ bool sonoraSkipCoverEnrichment = false;
 /// Headless verification must not persist its temporary library/player state.
 bool sonoraHeadless = false;
 
+/// A persisted red-heart entry. Song JSON is stored explicitly (AudioInfo is
+/// deliberately dropped) so favorites can be replayed after a restart.
+class _FavoriteEntry {
+  const _FavoriteEntry({
+    required this.song,
+    required this.source,
+    required this.serverId,
+  });
+
+  final SongInfo song;
+  final String source;
+  final String serverId;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "source": source,
+    "serverId": serverId,
+    "song": <String, dynamic>{
+      "id": song.id,
+      "title": song.title,
+      "artist": song.artist,
+      "album": song.album,
+      "duration": song.duration,
+      "coverUrl": song.coverUrl,
+      "coverId": song.coverId,
+      "track": song.track,
+      "disc": song.disc,
+      "year": song.year,
+      "genre": song.genre,
+      "path": song.path,
+      "size": song.size,
+      "playCount": song.playCount,
+    },
+  };
+
+  static _FavoriteEntry? fromJson(dynamic v) {
+    if (v is! Map<String, dynamic>) return null;
+    final s = v["song"];
+    if (s is! Map<String, dynamic>) return null;
+    int num(dynamic k) => int.tryParse((s[k] ?? 0).toString()) ?? 0;
+    return _FavoriteEntry(
+      source: (v["source"] ?? "lms").toString(),
+      serverId: (v["serverId"] ?? "").toString(),
+      song: SongInfo(
+        id: (s["id"] ?? "").toString(),
+        title: (s["title"] ?? "").toString(),
+        artist: (s["artist"] ?? "").toString(),
+        album: (s["album"] ?? "").toString(),
+        duration: num("duration"),
+        coverUrl: (s["coverUrl"] ?? "").toString(),
+        coverId: (s["coverId"] ?? "").toString(),
+        track: num("track"),
+        disc: num("disc"),
+        year: num("year"),
+        genre: (s["genre"] ?? "").toString(),
+        path: (s["path"] ?? "").toString(),
+        size: num("size"),
+        playCount: num("playCount"),
+      ),
+    );
+  }
+}
+
 void main() => runApp(const SonoraApp());
 
 class SonoraApp extends StatelessWidget {
@@ -49,21 +111,28 @@ class SonoraHome extends StatefulWidget {
   State<SonoraHome> createState() => _SonoraHomeState();
 }
 
-class _SonoraHomeState extends State<SonoraHome>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _settingsScaffoldKey = GlobalKey<ScaffoldState>();
-  late TabController _tabController;
   static const _windowChannel = MethodChannel("sonora/window");
 
-  /// Mini player sits above every page except the full player.
-  bool _miniCollapsed = false;
-  Offset _miniOffset = const Offset(16, 60);
+  /// Navigation: the library is the only main page; the player is opened by
+  /// tapping the cover in the fixed bottom bar.
+  bool _playerOpen = false;
+  bool _queuePanelOpen = false;
+  String _queuePanelTab = "queue";
+  bool _showFavoritesOnly = false;
 
   /// Playback extras.
   PlayMode _playMode = PlayMode.sequential;
   bool _showLyrics = true;
-  bool _showTrackInfo = false;
+  bool _showArtistInfo = false;
+  bool _showAlbumInfo = false;
+  bool _showQueue = false;
+
+  /// Red-heart favorites and OpenSubsonic artist avatars.
+  List<_FavoriteEntry> _favorites = <_FavoriteEntry>[];
+  Map<String, String> _artistImages = <String, String>{};
   Map<String, String> _trackInfo = const <String, String>{};
   String _lyricSource = "";
   final ScrollController _lyricScroll = ScrollController();
@@ -141,7 +210,6 @@ class _SonoraHomeState extends State<SonoraHome>
   AlbumInfo? _detailAlbum;
 
   /// Right-hand playback panel: lyrics (default) or track information.
-  String _playerPanel = "lyrics";
   NavidromeAudio? _audio;
   bool _audioSubscribed = false;
   bool _autoAdvancing = false;
@@ -178,11 +246,11 @@ class _SonoraHomeState extends State<SonoraHome>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging && mounted) setState(() {});
-    });
     _settings = _settingsStore.load();
+    _favorites = _settings.favorites
+        .map(_FavoriteEntry.fromJson)
+        .whereType<_FavoriteEntry>()
+        .toList();
     _lmsNameCtrl.text = _settings.lmsName;
     _host.text = _settings.lmsHost;
     _port.text = _settings.lmsPort;
@@ -270,7 +338,6 @@ class _SonoraHomeState extends State<SonoraHome>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _tabController.dispose();
     _lyricScroll.dispose();
     _timer?.cancel();
     unawaited(_runner?.stop());
@@ -308,6 +375,136 @@ class _SonoraHomeState extends State<SonoraHome>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.detached) unawaited(_stopCore());
+  }
+
+  String get _favoriteServerId =>
+      _source == "navidrome" ? _settings.activeServerId : "lms";
+
+  List<SongInfo> get _visibleFavorites => _favorites
+      .where(
+        (f) => f.source == _source && f.serverId == _favoriteServerId,
+      )
+      .map((f) => f.song)
+      .toList();
+
+  bool _isFavorite(SongInfo song) => _favorites.any(
+        (f) =>
+            f.song.id == song.id &&
+            f.source == _source &&
+            f.serverId == _favoriteServerId,
+      );
+
+  Future<void> _toggleFavorite(SongInfo song) async {
+    final source = _source;
+    final serverId = _favoriteServerId;
+    setState(() {
+      final existed = _favorites.any(
+        (f) =>
+            f.song.id == song.id &&
+            f.source == source &&
+            f.serverId == serverId,
+      );
+      if (existed) {
+        _favorites.removeWhere(
+          (f) =>
+              f.song.id == song.id &&
+              f.source == source &&
+              f.serverId == serverId,
+        );
+      } else {
+        _favorites.add(
+          _FavoriteEntry(song: song, source: source, serverId: serverId),
+        );
+      }
+      _settings.favorites = _favorites.map((f) => f.toJson()).toList();
+    });
+    await _saveSettings();
+    if (!mounted) return;
+    final liked = _isFavorite(song);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("${liked ? "已收藏" : "已取消收藏"}：${song.title}"),
+        duration: const Duration(milliseconds: 1200),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _playAllFavorites() async {
+    final songs = _visibleFavorites;
+    if (songs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("还没有收藏歌曲，点曲目右侧红心即可收藏"),
+          duration: Duration(milliseconds: 1600),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _songs = songs;
+      _showFavoritesOnly = false;
+    });
+    await _playSong(songs.first);
+  }
+
+  void _openPlayerPage() => setState(() => _playerOpen = true);
+
+  /// Navidrome getArtistInfo2 exposes an avatar URL when the server has one;
+  /// otherwise the artist's album cover is used as the visual fallback.
+  Future<void> _loadArtistImages() async {
+    if (_activeLibrary != "navidrome") return;
+    final target = _navidromeTarget();
+    if (target == null) return;
+    final ids = <String, String>{};
+    for (final a in groupAlbumsByArtist(_albums)) {
+      for (final album in _albums) {
+        if (album.artist == a.name && album.artistId.isNotEmpty) {
+          ids[a.name] = album.artistId;
+          break;
+        }
+      }
+    }
+    final entries = ids.entries.take(16).toList();
+    final urls = await Future.wait(
+      entries.map(
+        (e) => fetchNavidromeArtistImage(target, e.value, onError: (_) {}),
+      ),
+    );
+    if (!mounted) return;
+    final found = <String, String>{};
+    for (var i = 0; i < entries.length; i++) {
+      if (urls[i].isNotEmpty) found[entries[i].key] = urls[i];
+    }
+    setState(() => _artistImages = found);
+  }
+
+  ImageProvider? _artistAvatarProvider(String name) {
+    final url = _artistImages[name];
+    if (url != null && url.isNotEmpty) return NetworkImage(url);
+    for (final artist in _artistIndex) {
+      if (artist.name == name && artist.coverUrl.isNotEmpty) {
+        return NetworkImage(artist.coverUrl);
+      }
+    }
+    final source = _activeLibrary == "lms" ? _lmsAlbums : _albums;
+    for (final album in source) {
+      if (album.artist == name) {
+        final provider = _albumCoverProvider(album, 96);
+        if (provider != null) return provider;
+      }
+    }
+    return null;
+  }
+
+  Widget _artistAvatar(String name) {
+    final provider = _artistAvatarProvider(name);
+    return CircleAvatar(
+      radius: 20,
+      backgroundColor: SonoraColors.surface2,
+      backgroundImage: provider,
+      child: provider == null ? const Icon(Icons.person, size: 18) : null,
+    );
   }
 
   void _log(String line) {
@@ -1065,11 +1262,9 @@ class _SonoraHomeState extends State<SonoraHome>
             ),
         ];
     if (_libraryGrouping == LibraryGrouping.artist) {
-      final artists = _activeLibrary == "lms"
-          ? groupAlbumsByArtist(source)
-          : (_artistIndex.isNotEmpty
-              ? _artistIndex
-              : groupAlbumsByArtist(source));
+      // Album artist is the primary identity on both tracks; the server
+      // getArtists index can disagree with the album tags on Navidrome.
+      final artists = groupAlbumsByArtist(source);
       final available = artists.map((a) => _initialOf(a.name)).toSet();
       final shown = _letterFilter.isEmpty
           ? artists
@@ -1078,11 +1273,7 @@ class _SonoraHomeState extends State<SonoraHome>
         ...letterHeader(available),
         ...shown.map((a) {
           return ListTile(
-            leading: CircleAvatar(
-              backgroundImage:
-                  a.coverUrl.isEmpty ? null : NetworkImage(a.coverUrl),
-              child: a.coverUrl.isEmpty ? const Icon(Icons.person) : null,
-            ),
+            leading: _artistAvatar(a.name),
             title: Text(a.name.isEmpty ? "未知艺人" : a.name),
             subtitle: a.albumCount > 0 ? Text("${a.albumCount} 张专辑") : null,
             onTap: () => setState(() {
@@ -2778,6 +2969,7 @@ class _SonoraHomeState extends State<SonoraHome>
             : "未连接 · ${info.statusText}";
       });
       _log("$_currentServerName 专辑 ${albums.length} 张");
+      unawaited(_loadArtistImages());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2979,11 +3171,15 @@ class _SonoraHomeState extends State<SonoraHome>
         Rect.fromLTWH(details.globalPosition.dx, details.globalPosition.dy, 0, 0),
         MediaQuery.of(context).size,
       ),
-      items: const <PopupMenuEntry<String>>[
+      items: <PopupMenuEntry<String>>[
         PopupMenuItem<String>(value: "play", child: Text("立即播放")),
         PopupMenuItem<String>(value: "queue", child: Text("添加到播放队列")),
         PopupMenuItem<String>(value: "playlist", child: Text("添加到播放列表")),
         PopupMenuItem<String>(value: "info", child: Text("查看曲目资料")),
+        PopupMenuItem<String>(
+          value: "fav",
+          child: Text(_isFavorite(song) ? "取消收藏" : "收藏到我的收藏"),
+        ),
       ],
     );
     if (choice == null) return;
@@ -2996,6 +3192,8 @@ class _SonoraHomeState extends State<SonoraHome>
         await _saveSongToPlaylist(song);
       case "info":
         await _showSongInfo(song);
+      case "fav":
+        await _toggleFavorite(song);
     }
   }
 
@@ -3031,8 +3229,7 @@ class _SonoraHomeState extends State<SonoraHome>
     if (!mounted) return;
     setState(() {
       _trackInfo = info;
-      _showTrackInfo = true;
-      _tabController.animateTo(1);
+      _openPlayerPage();
     });
   }
 
@@ -3053,7 +3250,26 @@ class _SonoraHomeState extends State<SonoraHome>
         leading: leading,
         title: Text(song.title),
         subtitle: subtitle ?? Text(song.artist.isEmpty ? "未知艺人" : song.artist),
-        trailing: trailing,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            IconButton(
+              icon: Icon(
+                _isFavorite(song) ? Icons.favorite : Icons.favorite_border,
+                size: 17,
+                color: _isFavorite(song)
+                    ? SonoraColors.gold
+                    : SonoraColors.text3,
+              ),
+              tooltip: _isFavorite(song) ? "取消收藏" : "收藏到我的收藏",
+              padding: EdgeInsets.zero,
+              constraints:
+                  const BoxConstraints.tightFor(width: 30, height: 30),
+              onPressed: () => unawaited(_toggleFavorite(song)),
+            ),
+            trailing,
+          ],
+        ),
         onTap: onTap,
       ),
     );
@@ -3163,69 +3379,6 @@ class _SonoraHomeState extends State<SonoraHome>
     );
   }
 
-  Widget _lyricsCard({bool fullscreen = false}) {
-    if (!_showLyrics) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Text(
-          "歌词已隐藏",
-          style: TextStyle(fontSize: 12, color: SonoraColors.text3),
-        ),
-      );
-    }
-    if (_lyrics.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Text(
-          "暂未获取到歌词",
-          style: TextStyle(fontSize: 12, color: SonoraColors.text3),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        if (_lyricSource.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              "来源 · $_lyricSource",
-              style: const TextStyle(fontSize: 9, color: SonoraColors.text3),
-            ),
-          ),
-        SizedBox(
-          height: fullscreen ? 380 : 230,
-          child: ListView.builder(
-            controller: fullscreen ? _lyricScroll : null,
-            itemCount: _lyrics.length,
-            itemBuilder: (context, i) {
-              final active = i == _currentLyricIndex();
-              return Padding(
-                padding: EdgeInsets.symmetric(vertical: fullscreen ? 8 : 3),
-                child: Text(
-                  _lyrics[i].text,
-                  style: TextStyle(
-                    fontSize: active
-                        ? (fullscreen ? 28 : 14)
-                        : (fullscreen ? 19 : 12),
-                    height: fullscreen ? 1.35 : 1.3,
-                    color: active ? SonoraColors.primary : SonoraColors.text2,
-                    fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                    shadows: active
-                        ? const <Shadow>[
-                            Shadow(color: Color(0x997CC7A6), blurRadius: 18),
-                          ]
-                        : null,
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
   static const _infoLabels = <String, String>{
     "artist": "艺人",
     "album": "专辑",
@@ -3290,124 +3443,7 @@ class _SonoraHomeState extends State<SonoraHome>
     );
   }
 
-  Widget _fullscreenBody() {
-    final media = MediaQuery.of(context).size;
-    final coverSide = (media.width * 0.26).clamp(200.0, 330.0);
-    return Stack(
-      children: <Widget>[
-        SonoraBackdrop(cover: _coverProvider(600)),
-        SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-                child: Row(
-                  children: <Widget>[
-                    _playModeBar(compact: true),
-                    const Spacer(),
-                    IconButton(
-                      icon: const Icon(Icons.close_fullscreen),
-                      color: SonoraColors.text,
-                      tooltip: "退出大屏模式",
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Row(
-                  children: <Widget>[
-                    const SizedBox(width: 28),
-                    SizedBox(
-                      width: coverSide,
-                      child: Center(child: _playbackCover(side: coverSide)),
-                    ),
-                    const SizedBox(width: 28),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          const SizedBox(height: 12),
-                          Text(
-                            _status.title.isEmpty ? "未播放" : _status.title,
-                            maxLines: 2,
-                            style: const TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -1,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _status.artist.isEmpty
-                                ? ""
-                                : "艺人 · ${_status.artist}",
-                            style: const TextStyle(
-                              fontSize: 15,
-                              color: SonoraColors.text2,
-                            ),
-                          ),
-                          Text(
-                            _status.album.isEmpty
-                                ? ""
-                                : _status.album.toUpperCase(),
-                            style: const TextStyle(
-                              fontSize: 10,
-                              letterSpacing: 1.4,
-                              color: SonoraColors.text3,
-                            ),
-                          ),
-                          if (_showTrackInfo && _trackInfo.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                _trackInfo.entries
-                                    .take(4)
-                                    .map((e) =>
-                                        "${_infoLabels[e.key] ?? e.key} ${e.value}")
-                                    .join("  ·  "),
-                                maxLines: 2,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: SonoraColors.text3,
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 12),
-                          const Divider(color: SonoraColors.line),
-                          Expanded(child: _playerSidePanel(fullscreen: true)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-                  ],
-                ),
-              ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 48, vertical: 10),
-                child: Column(
-                  children: <Widget>[
-                    _progressSlider(),
-                    Text(
-                      "${formatDuration(_status.position)} / ${formatDuration(_status.duration)}",
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: SonoraColors.text2,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    _transportRow(compact: true),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _fullscreenBody() => _playerStage(fullscreen: true);
 
   Future<void> _enterFullscreen() async {
     try {
@@ -3473,107 +3509,657 @@ class _SonoraHomeState extends State<SonoraHome>
     return Icon(Icons.album, size: size * 0.55);
   }
 
-  Widget _miniPlayer() {
-    final media = MediaQuery.of(context).size;
-    final width = _miniCollapsed ? 58.0 : 330.0;
-    final height = _miniCollapsed ? 58.0 : 66.0;
-    final maxX = (media.width - width - 8).clamp(8.0, media.width);
-    final maxY = (media.height - 150 - height).clamp(70.0, media.height);
-    final pos = Offset(
-      _miniOffset.dx.clamp(8.0, maxX),
-      _miniOffset.dy.clamp(70.0, maxY),
+  Widget _songListPanel(List<SongInfo> songs) {
+    if (songs.isEmpty) {
+      return const Center(
+        child: Text(
+          "暂无歌曲",
+          style: TextStyle(fontSize: 12, color: SonoraColors.text3),
+        ),
+      );
+    }
+    return ListView.builder(
+      itemCount: songs.length,
+      itemBuilder: (context, i) {
+        final song = songs[i];
+        return _songTile(
+          context,
+          song,
+          active: song.id == _status.trackId,
+          leading: Text(
+            song.trackText.isEmpty ? "${i + 1}" : song.trackText,
+            style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+          ),
+          subtitle: Text(
+            song.metaText.isEmpty ? song.artist : song.metaText,
+            style: const TextStyle(fontSize: 10),
+          ),
+          trailing: Text(
+            formatDuration(song.duration),
+            style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
+          ),
+          onTap: () => unawaited(_playSong(song)),
+        );
+      },
     );
-    return Positioned(
-      left: pos.dx,
-      top: pos.dy,
-      child: GestureDetector(
-        onPanUpdate: (d) {
-          setState(() => _miniOffset += d.delta);
-        },
-        child: _miniCollapsed
-            ? GestureDetector(
-                onTap: () => setState(() => _miniCollapsed = false),
-                child: Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: SonoraColors.surface,
-                    borderRadius: BorderRadius.circular(29),
-                    border: Border.all(color: SonoraColors.primary, width: 1.5),
-                    boxShadow: const <BoxShadow>[
-                      BoxShadow(color: Color(0x99000000), blurRadius: 14),
+  }
+
+  Widget _queuePanel() {
+    return SonoraGlassPanel(
+      padding: const EdgeInsets.all(10),
+      radius: 14,
+      child: SizedBox(
+        width: 340,
+        height: 280,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                TextButton(
+                  onPressed: () => setState(() => _queuePanelTab = "queue"),
+                  child: Text(
+                    "播放队列 ${_songs.length}",
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: _queuePanelTab == "queue"
+                          ? SonoraColors.primary
+                          : SonoraColors.text3,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _queuePanelTab = "favorites"),
+                  child: Text(
+                    "我的收藏 ${_favorites.length}",
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: _queuePanelTab == "favorites"
+                          ? SonoraColors.primary
+                          : SonoraColors.text3,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 16),
+                  tooltip: "关闭列表",
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 26, height: 26),
+                  onPressed: () => setState(() => _queuePanelOpen = false),
+                ),
+              ],
+            ),
+            const Divider(color: SonoraColors.line, height: 1),
+            const SizedBox(height: 4),
+            Expanded(
+              child: _queuePanelTab == "queue"
+                  ? _songListPanel(_songs)
+                  : _songListPanel(_visibleFavorites),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _favoriteSongsWidgets() {
+    final songs = _visibleFavorites;
+    return <Widget>[
+      Row(
+        children: <Widget>[
+          const Text(
+            "我的收藏",
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: SonoraColors.text,
+            ),
+          ),
+          const Spacer(),
+          ElevatedButton.icon(
+            onPressed: () => unawaited(_playAllFavorites()),
+            icon: const Icon(Icons.play_arrow, size: 16),
+            label: Text("播放全部 (${songs.length})"),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      SonoraGlassPanel(
+        child: SizedBox(
+          height: 420,
+          child: songs.isEmpty
+              ? const Center(
+                  child: Text(
+                    "点击曲目右侧红心即可收藏",
+                    style: TextStyle(fontSize: 12, color: SonoraColors.text3),
+                  ),
+                )
+              : _songListPanel(songs),
+        ),
+      ),
+    ];
+  }
+
+  Widget _bottomPlayerBar() {
+    final audio = _audioInfo;
+    final fmt = audio == null ? "-" : audio.summary;
+    return Container(
+      height: 74,
+      decoration: const BoxDecoration(
+        color: SonoraColors.surface,
+        border: Border(top: BorderSide(color: SonoraColors.line)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cover = GestureDetector(
+            onTap: _openPlayerPage,
+            child: Tooltip(
+              message: "打开播放器",
+              child: Padding(
+                padding: const EdgeInsets.all(7),
+                child: _miniCover(48),
+              ),
+            ),
+          );
+          final info = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Text(
+                _status.title.isEmpty ? "未播放" : _status.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: SonoraColors.text),
+              ),
+              Text(
+                _status.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: SonoraColors.text3,
+                ),
+              ),
+            ],
+          );
+          if (constraints.maxWidth < 980) {
+            return Row(
+              children: <Widget>[
+                cover,
+                Expanded(child: info),
+                IconButton(
+                  icon: Icon(
+                    _status.isPlaying ? Icons.pause : Icons.play_arrow,
+                    color: SonoraColors.primary,
+                  ),
+                  tooltip: _status.isPlaying ? "暂停" : "播放",
+                  onPressed: () => unawaited(_togglePlay()),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.queue_music),
+                  tooltip: "播放队列",
+                  onPressed: () =>
+                      setState(() => _queuePanelOpen = !_queuePanelOpen),
+                ),
+              ],
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 88,
+                  child: Text(
+                    fmt,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 9,
+                      color: SonoraColors.text3,
+                    ),
+                  ),
+                ),
+                cover,
+                SizedBox(width: 140, child: info),
+                const SizedBox(width: 6),
+                _playModeBar(compact: true),
+                const SizedBox(width: 4),
+                _transportRow(compact: true),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      _progressSlider(),
+                      Row(
+                        children: <Widget>[
+                          Text(
+                            formatDuration(_status.position),
+                            style: const TextStyle(
+                              fontSize: 9,
+                              color: SonoraColors.text3,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            formatDuration(_status.duration),
+                            style: const TextStyle(
+                              fontSize: 9,
+                              color: SonoraColors.text3,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
-                  padding: const EdgeInsets.all(3),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(26),
-                    child: _miniCover(52),
-                  ),
                 ),
-              )
-            : Container(
-                width: width,
-                height: height,
-                decoration: BoxDecoration(
-                  color: SonoraColors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: SonoraColors.line),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(color: Color(0x99000000), blurRadius: 16),
-                  ],
-                ),
-                child: Row(
-                  children: <Widget>[
-                    GestureDetector(
-                      onTap: () => _tabController.animateTo(1),
-                      child: Padding(
-                        padding: const EdgeInsets.all(7),
-                        child: _miniCover(48),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 178,
+                  child: Row(
+                    children: <Widget>[
+                      IconButton(
+                        icon: Icon(
+                          Icons.queue_music,
+                          color: _queuePanelOpen
+                              ? SonoraColors.primary
+                              : SonoraColors.text2,
+                          size: 18,
+                        ),
+                        tooltip: "播放队列",
+                        padding: EdgeInsets.zero,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 30, height: 30),
+                        onPressed: () =>
+                            setState(() => _queuePanelOpen = !_queuePanelOpen),
                       ),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => _tabController.animateTo(1),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            Text(
-                              _status.title.isEmpty ? "未播放" : _status.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13, color: SonoraColors.text),
-                            ),
-                            Text(
-                              _status.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: SonoraColors.text3,
-                              ),
-                            ),
-                          ],
+                      IconButton(
+                        icon: const Icon(Icons.lyrics_outlined, size: 18),
+                        tooltip: "打开播放器查看歌词",
+                        padding: EdgeInsets.zero,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 30, height: 30),
+                        onPressed: _openPlayerPage,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Slider(
+                          value: _volume.toDouble(),
+                          min: 0,
+                          max: 100,
+                          onChanged: (v) => setState(() => _volume = v.round()),
+                          onChangeEnd: (v) => unawaited(_setVolume(v.round())),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _panelShell(String title, Widget body) {
+    return SonoraGlassPanel(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: SonoraColors.text,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Divider(color: SonoraColors.line, height: 1),
+          const SizedBox(height: 6),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  Widget _lyricsPanelBody({required bool fullscreen}) {
+    if (!_showLyrics) {
+      return const Center(
+        child: Text(
+          "歌词面板已关闭",
+          style: TextStyle(fontSize: 12, color: SonoraColors.text3),
+        ),
+      );
+    }
+    if (_lyrics.isEmpty) {
+      return const Center(
+        child: Text(
+          "请播放歌曲并在此处查看歌词。",
+          style: TextStyle(fontSize: 12, color: SonoraColors.text3),
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: fullscreen ? _lyricScroll : null,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      itemCount: _lyrics.length,
+      itemBuilder: (context, i) {
+        final active = i == _currentLyricIndex();
+        return Padding(
+          padding: EdgeInsets.symmetric(vertical: fullscreen ? 7 : 3),
+          child: Text(
+            _lyrics[i].text,
+            style: TextStyle(
+              fontSize: active ? (fullscreen ? 21 : 15) : (fullscreen ? 17 : 12),
+              height: 1.4,
+              color: active ? SonoraColors.primary : SonoraColors.text2,
+              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _artistPanelBody() {
+    final name = _status.artist.isEmpty
+        ? (_currentSong?.artist ?? "")
+        : _status.artist;
+    final bio = _trackInfo["艺人介绍"] ?? _artistBio;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (name.isNotEmpty)
+            Row(
+              children: <Widget>[
+                _artistAvatar(name),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: SonoraColors.text,
                     ),
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 10),
+          Text(
+            bio.isEmpty ? "暂无歌手介绍" : bio,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.6,
+              color: SonoraColors.text2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _albumPanelBody() {
+    final title = _status.album.isEmpty
+        ? (_currentSong?.album ?? "")
+        : _status.album;
+    final note = _trackInfo["专辑介绍"] ?? _albumNote;
+    final provider = _coverProvider(160);
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (provider != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image(
+                image: provider,
+                width: 110,
+                height: 110,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            )
+          else
+            const Icon(Icons.album, size: 60, color: SonoraColors.text3),
+          const SizedBox(height: 8),
+          Text(
+            title.isEmpty ? "未知专辑" : title,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: SonoraColors.text,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            note.isEmpty ? "暂无专辑介绍" : note,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.6,
+              color: SonoraColors.text2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _immersivePanels({bool fullscreen = false}) {
+    final panels = <Widget>[];
+    if (_showLyrics) {
+      panels.add(
+        _panelShell("歌词", _lyricsPanelBody(fullscreen: fullscreen)),
+      );
+    }
+    if (_showArtistInfo) panels.add(_panelShell("歌手信息", _artistPanelBody()));
+    if (_showAlbumInfo) panels.add(_panelShell("专辑信息", _albumPanelBody()));
+    if (_showQueue) panels.add(_panelShell("播放列表", _songListPanel(_songs)));
+    if (panels.isEmpty) {
+      return const Center(
+        child: Text(
+          "请播放歌曲并在此处查看歌词。",
+          style: TextStyle(fontSize: 13, color: SonoraColors.text3),
+        ),
+      );
+    }
+    if (panels.length == 1) return panels.first;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: panels.map((p) => Expanded(child: p)).toList(),
+    );
+  }
+
+  Widget _smallToggle(
+    IconData icon,
+    String tip,
+    bool active,
+    VoidCallback onTap,
+  ) {
+    return IconButton(
+      icon: Icon(
+        icon,
+        size: 18,
+        color: active ? SonoraColors.primary : SonoraColors.text3,
+      ),
+      tooltip: tip,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      onPressed: onTap,
+    );
+  }
+
+  Widget _panelToggleRow() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _smallToggle(Icons.lyrics, "歌词", _showLyrics,
+            () => setState(() => _showLyrics = !_showLyrics)),
+        _smallToggle(Icons.person_outline, "歌手信息", _showArtistInfo,
+            () => setState(() => _showArtistInfo = !_showArtistInfo)),
+        _smallToggle(Icons.album, "专辑信息", _showAlbumInfo,
+            () => setState(() => _showAlbumInfo = !_showAlbumInfo)),
+        _smallToggle(Icons.queue_music, "播放列表", _showQueue,
+            () => setState(() => _showQueue = !_showQueue)),
+      ],
+    );
+  }
+
+  Widget _playerStage({bool fullscreen = false}) {
+    final media = MediaQuery.of(context).size;
+    final leftWidth = (media.width * 0.36).clamp(320.0, 420.0);
+    return Stack(
+      children: <Widget>[
+        SonoraBackdrop(cover: _coverProvider(600)),
+        SafeArea(
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Row(
+                  children: <Widget>[
+                    if (!fullscreen)
+                      TextButton.icon(
+                        onPressed: () => setState(() => _playerOpen = false),
+                        icon: const Icon(Icons.arrow_back, size: 16),
+                        label: const Text("返回曲库", style: TextStyle(fontSize: 12)),
+                      ),
+                    const Spacer(),
+                    _playModeBar(compact: true),
+                    const SizedBox(width: 8),
                     IconButton(
                       icon: Icon(
-                        _status.isPlaying ? Icons.pause : Icons.play_arrow,
-                        color: SonoraColors.primary,
+                        fullscreen ? Icons.close_fullscreen : Icons.fullscreen,
+                        size: 19,
                       ),
-                      tooltip: _status.isPlaying ? "暂停" : "播放",
-                      onPressed: () => unawaited(_togglePlay()),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.expand_more),
-                      tooltip: "折叠为小封面",
-                      onPressed: () => setState(() => _miniCollapsed = true),
+                      color: SonoraColors.primary,
+                      tooltip: fullscreen ? "退出大屏模式" : "大屏模式",
+                      onPressed: fullscreen
+                          ? () => Navigator.of(context).pop()
+                          : () => unawaited(_enterFullscreen()),
                     ),
                   ],
                 ),
               ),
-      ),
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: leftWidth,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Center(child: _playbackCover(side: 240)),
+                            const SizedBox(height: 12),
+                            Text(
+                              _status.title.isEmpty ? "未播放" : _status.title,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _status.artist.isEmpty
+                                  ? ""
+                                  : "艺人 · ${_status.artist}",
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: SonoraColors.text2,
+                              ),
+                            ),
+                            Text(
+                              _status.album.isEmpty ? "" : _status.album,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: SonoraColors.text3,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            _progressSlider(),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              child: Row(
+                                children: <Widget>[
+                                  Text(
+                                    formatDuration(_status.position),
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: SonoraColors.text2,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    formatDuration(_status.duration),
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: SonoraColors.text2,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            _transportRow(compact: true),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: <Widget>[
+                                const Icon(Icons.volume_down,
+                                    size: 16, color: SonoraColors.text3),
+                                Expanded(
+                                  child: Slider(
+                                    value: _volume.toDouble(),
+                                    min: 0,
+                                    max: 100,
+                                    onChanged: (v) =>
+                                        setState(() => _volume = v.round()),
+                                    onChangeEnd: (v) =>
+                                        unawaited(_setVolume(v.round())),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            _qualityCard(),
+                            if (_trackInfo.isNotEmpty) _trackInfoCard(),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        children: <Widget>[
+                          Expanded(
+                            child: _immersivePanels(fullscreen: fullscreen),
+                          ),
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: _panelToggleRow(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -3658,229 +4244,6 @@ class _SonoraHomeState extends State<SonoraHome>
         children: <Widget>[
           SizedBox(width: 90, child: Text("$label：")),
           Expanded(child: Text(value)),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _playbackWidgets({bool fullscreen = false}) {
-    return <Widget>[
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              "音源：${_source == "navidrome" ? "OpenSubsonic 客户端流（$_currentServerName）" : "LMS 外部播放器"}",
-              style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
-            ),
-          ),
-          if (!fullscreen)
-            SizedBox(
-              width: 30,
-              height: 30,
-              child: IconButton(
-                icon: const Icon(Icons.fullscreen, size: 18),
-                color: SonoraColors.primary,
-                tooltip: "大屏模式",
-                padding: EdgeInsets.zero,
-                onPressed: () => unawaited(_enterFullscreen()),
-              ),
-            ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final left = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: _playerControls(fullscreen: fullscreen),
-          );
-          final right = _playerSidePanel(fullscreen: fullscreen);
-          if (constraints.maxWidth < 740) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[left, const SizedBox(height: 12), right],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(flex: 3, child: left),
-              const SizedBox(width: 16),
-              SizedBox(width: 330, child: right),
-            ],
-          );
-        },
-      ),
-      if (_source == "navidrome" && _songs.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 12),
-        const Divider(color: SonoraColors.line),
-        SonoraGlassPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                "播放队列 ${_songs.length} 首",
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: SonoraColors.text,
-                ),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 170,
-                child: ListView.builder(
-                  itemCount: _songs.length,
-                  itemBuilder: (context, i) {
-                    final song = _songs[i];
-                    return _songTile(
-                      context,
-                      song,
-                      active: song.id == _currentSong?.id,
-                      leading: Text("${i + 1}"),
-                      trailing: Text(formatDuration(song.duration)),
-                      onTap: () => unawaited(_playSong(song)),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ];
-  }
-
-  List<Widget> _playerControls({bool fullscreen = false}) {
-    return <Widget>[
-      Center(child: _playbackCover(side: fullscreen ? 280 : 200)),
-      const SizedBox(height: 12),
-      Text(
-        _status.title.isEmpty ? "未播放" : _status.title,
-        style: const TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.5,
-          color: Colors.white,
-        ),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        _status.artist.isEmpty ? "" : "艺人 · ${_status.artist}",
-        style: const TextStyle(fontSize: 13, color: SonoraColors.text2),
-      ),
-      Text(
-        _status.album.isEmpty ? "" : _status.album.toUpperCase(),
-        style: const TextStyle(
-          fontSize: 10,
-          letterSpacing: 1.6,
-          color: SonoraColors.text3,
-        ),
-      ),
-      const SizedBox(height: 10),
-      _progressSlider(),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: <Widget>[
-            Text(
-              formatDuration(_status.position),
-              style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
-            ),
-            const Spacer(),
-            Text(
-              formatDuration(_status.duration),
-              style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 4),
-      _transportRow(),
-      const SizedBox(height: 4),
-      Center(child: _playModeBar()),
-      const SizedBox(height: 8),
-      Row(
-        children: <Widget>[
-          const Icon(Icons.volume_down, size: 16, color: SonoraColors.text3),
-          Expanded(
-            child: Slider(
-              value: _volume.toDouble(),
-              min: 0,
-              max: 100,
-              onChanged: (v) => setState(() => _volume = v.round()),
-              onChangeEnd: (v) => unawaited(_setVolume(v.round())),
-            ),
-          ),
-          Text(
-            "$_volume%",
-            style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
-          ),
-        ],
-      ),
-      _qualityCard(),
-    ];
-  }
-
-  Widget _panelTab(String label, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: active ? SonoraColors.primary : const Color(0x14FFFFFF),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-            color: active ? SonoraColors.background : SonoraColors.text2,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _playerSidePanel({bool fullscreen = false}) {
-    return SonoraGlassPanel(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              _panelTab("歌词", _playerPanel == "lyrics", () {
-                setState(() {
-                  _playerPanel = "lyrics";
-                  _showLyrics = true;
-                });
-              }),
-              const SizedBox(width: 6),
-              _panelTab("曲目资料", _playerPanel == "info", () {
-                setState(() {
-                  _playerPanel = "info";
-                  _showTrackInfo = true;
-                });
-              }),
-              const Spacer(),
-              IconButton(
-                icon: const Icon(Icons.refresh, size: 15),
-                tooltip: "重新获取歌词与资料",
-                color: SonoraColors.text2,
-                padding: EdgeInsets.zero,
-                constraints:
-                    const BoxConstraints.tightFor(width: 28, height: 28),
-                onPressed: () => unawaited(_refreshTrackInfo(_status.trackId)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (_playerPanel == "lyrics")
-            _lyricsCard(fullscreen: fullscreen)
-          else
-            _trackInfoCard(fullscreen: fullscreen),
         ],
       ),
     );
@@ -4049,19 +4412,6 @@ class _SonoraHomeState extends State<SonoraHome>
           "Sonora v2",
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(32),
-          child: TabBar(
-            controller: _tabController,
-            labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            unselectedLabelStyle: const TextStyle(fontSize: 12),
-            indicatorWeight: 2,
-            tabs: const <Widget>[
-              Tab(text: "曲库"),
-              Tab(text: "播放"),
-            ],
-          ),
-        ),
         actions: <Widget>[
           SizedBox(
             width: 34,
@@ -4089,60 +4439,79 @@ class _SonoraHomeState extends State<SonoraHome>
         ],
       ),
       endDrawer: _logDrawer(),
-      body: Stack(
-        children: <Widget>[
-          TabBarView(
-            controller: _tabController,
-            children: <Widget>[
-              SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      body: _playerOpen
+          ? _playerStage()
+          : Stack(
+              children: <Widget>[
+                Column(
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            "连接状态：${_activeLibrary == "lms" ? "$_lmsVersion · $_coreStatus · $_settings.lmsName" : "$_navStatusText · $_currentServerName"}",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: SonoraColors.text3,
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    "连接状态：${_activeLibrary == "lms" ? "$_lmsVersion · $_coreStatus · $_settings.lmsName" : "$_navStatusText · $_currentServerName"}",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: SonoraColors.text3,
+                                    ),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => setState(
+                                    () => _showFavoritesOnly =
+                                        !_showFavoritesOnly,
+                                  ),
+                                  icon: Icon(
+                                    _showFavoritesOnly
+                                        ? Icons.favorite
+                                        : Icons.favorite_border,
+                                    size: 13,
+                                    color: SonoraColors.gold,
+                                  ),
+                                  label: Text(
+                                    "我的收藏 ${_favorites.length}",
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ),
+                                if (_busy)
+                                  const SizedBox(
+                                    width: 12,
+                                    height: 12,
+                                    child:
+                                        CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                              ],
                             ),
-                          ),
+                            const SizedBox(height: 6),
+                            if (_showFavoritesOnly) ..._favoriteSongsWidgets(),
+                            if (!_showFavoritesOnly && _activeLibrary == "lms")
+                              ..._lmsLibraryWidgets(),
+                            if (!_showFavoritesOnly &&
+                                _activeLibrary == "navidrome")
+                              ..._navLibraryWidgets(),
+                          ],
                         ),
-                        if (_busy)
-                          const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    if (_activeLibrary == "lms") ..._lmsLibraryWidgets(),
-                    if (_activeLibrary == "navidrome") ..._navLibraryWidgets(),
+                    _bottomPlayerBar(),
                   ],
                 ),
-              ),
-              Stack(
-                children: <Widget>[
-                  SonoraBackdrop(cover: _coverProvider(500)),
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: _playbackWidgets(),
-                    ),
+                if (_queuePanelOpen)
+                  Positioned(
+                    right: 12,
+                    bottom: 82,
+                    child: _queuePanel(),
                   ),
-                ],
-              ),
-            ],
-          ),
-          if (_tabController.index != 1) _miniPlayer(),
-        ],
-      ),
+              ],
+            ),
     );
   }
 }

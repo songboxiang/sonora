@@ -243,6 +243,15 @@ String parseArtistBio(Map<String, dynamic> root) {
   return _str(info["biography"]);
 }
 
+/// getArtistInfo2 avatar. Navidrome usually returns an empty URL; callers
+/// fall back to the artist's album cover in that case.
+String parseArtistImageUrl(Map<String, dynamic> root) {
+  final info = _asMap(response(root)["artistInfo2"]) ?? <String, dynamic>{};
+  final large = _str(info["largeImageUrl"]);
+  if (large.isNotEmpty) return large;
+  return _str(info["smallImageUrl"]);
+}
+
 List<LyricLine> parseStructuredLyrics(Map<String, dynamic> root) {
   final r = response(root);
   final sets = _asList(_asMap(r["lyricsList"])?["structuredLyrics"]);
