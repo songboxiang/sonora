@@ -909,7 +909,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 TextButton(
                   onPressed: _busy
                       ? null
-                      : () => unawaited(_switchLibrary("lms")),
+                      : () => unawaited(() async {
+                          try {
+                            await _switchLibrary("lms");
+                          } finally {
+                            final nav = _settingsScaffoldKey.currentContext;
+                            if (nav != null && nav.mounted) {
+                              Navigator.of(nav).pop();
+                            }
+                          }
+                        }()),
                   child: const Text("切换"),
                 ),
               TextButton(
@@ -2479,42 +2488,61 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _log("已经在 ${id == "lms" ? "LMS" : "OpenSubsonic"} 曲库");
       return;
     }
-    if (mounted) setState(() => _busy = true);
-    try {
+    if (!mounted) return;
+
+    // Make the switch visible immediately. Network probing, core startup and
+    // catalogue enrichment run in the background so the settings page never
+    // appears frozen while the source changes.
+    setState(() {
+      _activeLibrary = id;
+      _source = id;
+      _busy = false;
+      _selectedServerKey = id == "lms" ? "lms" : _settings.activeServerId;
+      _navResolvedHost = "";
+      _navResolvedServerId = "";
+      _navLastProbe = null;
+      _navConnected = false;
       if (id == "lms") {
-        await _audio?.stop();
-        if (!mounted) return;
-        setState(() {
-          _activeLibrary = "lms";
-          _source = "lms";
-          _selectedServerKey = "lms";
-          _audioInfo = const AudioInfo();
-          _lastAudioTrackId = "";
-          _navResolvedHost = "";
-          _navResolvedServerId = "";
-          _navLastProbe = null;
-        });
-        _log("切换到 LMS 曲库，自动开启引擎");
-        await _connect();
-        await _loadLmsAlbums();
+        _audioInfo = const AudioInfo();
+        _lastAudioTrackId = "";
+        _navStatusText = "正在切换到 LMS…";
       } else {
-        await _stopCore();
-        if (!mounted) return;
-        setState(() {
-          _activeLibrary = "navidrome";
-          _source = "navidrome";
-          _audioInfo = _currentSong?.audio;
-          _navResolvedHost = "";
-          _navResolvedServerId = "";
-          _navLastProbe = null;
-        });
-        _log("切换到 OpenSubsonic 曲库（$_currentServerName），引擎已自动关闭");
-        await _loadAlbums();
+        _audioInfo = _currentSong?.audio;
+        _navStatusText = "正在切换到 $_currentServerName…";
       }
-      await _saveSettings();
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    });
+    _settingsRevision.value++;
+
+    // Stop the previous source, but never let a stalled audio backend block
+    // the library switch.
+    if (id == "lms") {
+      await (_audio?.stop() ?? Future<void>.value()).timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => _log("停止 OpenSubsonic 播放超时，继续切换"),
+      );
+    } else {
+      await _stopCore();
     }
+    if (!mounted) return;
+
+    _log(id == "lms"
+        ? "切换到 LMS 曲库，后台开启引擎并加载曲库"
+        : "切换到 OpenSubsonic 曲库（$_currentServerName），后台加载曲库");
+    unawaited(() async {
+      try {
+        if (id == "lms") {
+          await _connect();
+          await _loadLmsAlbums();
+        } else {
+          await _loadAlbums();
+        }
+      } catch (e) {
+        _log("切换曲库后台加载失败 ${e.toString().split('\n').first}");
+      } finally {
+        if (mounted) _settingsRevision.value++;
+      }
+    }());
+    await _saveSettings();
   }
 
   Future<void> _loadLmsAlbums({bool force = false}) async {
@@ -2622,7 +2650,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         return;
       }
       _log("LMS 已连接，版本 ${info.version}");
-      await _startCore(target);
+      // Core startup waits up to 15s for the player to register with LMS.
+      // Keep it off the switch path so UI stays responsive.
+      unawaited(() async {
+        try {
+          await _startCore(target);
+        } catch (e) {
+          _log("后台启动核心失败 ${e.toString().split('\n').first}");
+        }
+      }());
     } finally {
       if (mounted) setState(() => _busy = false);
     }
