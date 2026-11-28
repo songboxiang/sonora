@@ -210,7 +210,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   String _coreStatus = "未启动";
   PlaybackStatus _status = const PlaybackStatus();
   int _volume = 100;
-  List<String> _logs = <String>[];
+  /// Dedicated notifier: a log line must not rebuild the whole player tree.
+  final ValueNotifier<List<String>> _logs =
+      ValueNotifier<List<String>>(<String>[]);
   List<AlbumInfo> _albums = <AlbumInfo>[];
   List<SongInfo> _songs = <SongInfo>[];
 
@@ -362,6 +364,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _settingsRevision.dispose();
+    _logs.dispose();
     _lyricScroll.dispose();
     _bigScreenLyricScroll.dispose();
     _timer?.cancel();
@@ -560,11 +563,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       // ignore: avoid_print
       print(stamped);
     }
-    if (!mounted) return;
-    setState(() {
-      _logs.add(stamped);
-      if (_logs.length > 200) _logs.removeAt(0);
-    });
+    final next = <String>[..._logs.value, stamped];
+    if (next.length > 200) next.removeAt(0);
+    _logs.value = next;
   }
 
   /// 升级页初始化：读取当前版本，检查远端版本源。
@@ -2551,7 +2552,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _log("请先连接 LMS 再加载曲库");
       return;
     }
-    final key = "lms:albums:${sonoraSkipCoverEnrichment ? 0 : 1}";
+    final key =
+        "lms:albums:${target.host}:${target.port}:${sonoraSkipCoverEnrichment ? 0 : 1}";
     final cached = metadataCache.read<List<dynamic>>(key);
     void applyCache() {
       if (cached == null || !mounted) return;
@@ -2571,10 +2573,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (mounted) setState(() => _busy = true);
     try {
       var albums = await fetchLmsAlbums(target, onError: _log);
-      albums = await enrichLmsAlbumsWithGenres(target, albums, onError: _log);
-      if (!sonoraSkipCoverEnrichment) {
-        albums = await enrichLmsAlbumsWithCovers(target, albums, onError: _log);
-      }
+      albums = await enrichLmsAlbums(
+        target,
+        albums,
+        includeCovers: !sonoraSkipCoverEnrichment,
+        onError: _log,
+      );
       if (!mounted) return;
       setState(() {
         _lmsAlbums = albums;
@@ -3307,17 +3311,30 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Widget _infoCard(String title, String body) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(8),
-      color: Colors.grey.shade200,
+    return SonoraGlassPanel(
+      padding: const EdgeInsets.all(12),
+      radius: 12,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text(body, style: const TextStyle(fontSize: 12)),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12,
+              letterSpacing: 2,
+              fontWeight: FontWeight.w700,
+              color: SonoraColors.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            body,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.6,
+              color: SonoraColors.text2,
+            ),
+          ),
         ],
       ),
     );
@@ -3370,7 +3387,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               width: 54,
               child: Text(
                 "$label：",
-                style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
+                style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
               ),
             ),
             Expanded(
@@ -3378,7 +3395,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: SonoraColors.text2),
+                style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
               ),
             ),
           ],
@@ -4127,7 +4144,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 9,
+                      fontSize: 11,
                       color: SonoraColors.text3,
                     ),
                   ),
@@ -4149,7 +4166,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                           Text(
                             formatDuration(_status.position),
                             style: const TextStyle(
-                              fontSize: 9,
+                              fontSize: 11,
                               color: SonoraColors.text3,
                             ),
                           ),
@@ -4157,7 +4174,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                           Text(
                             formatDuration(_status.duration),
                             style: const TextStyle(
-                              fontSize: 9,
+                              fontSize: 11,
                               color: SonoraColors.text3,
                             ),
                           ),
@@ -4603,8 +4620,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                             Text(
                               _status.title.isEmpty ? "未播放" : _status.title,
                               style: const TextStyle(
-                                fontSize: 22,
+                                fontSize: 24,
                                 fontWeight: FontWeight.w700,
+                                height: 1.2,
+                                letterSpacing: -0.4,
                                 color: Colors.white,
                               ),
                             ),
@@ -4708,18 +4727,21 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             ListTile(
               title: const Text("运行日志"),
               trailing: TextButton(
-                onPressed: () => setState(() => _logs = <String>[]),
+                onPressed: () => _logs.value = <String>[],
                 child: const Text("清空"),
               ),
             ),
             Expanded(
-              child: ListView.builder(
-                itemCount: _logs.length,
-                itemBuilder: (context, i) => Text(
-                  _logs.reversed.toList()[i],
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontFamily: "monospace",
+              child: ValueListenableBuilder<List<String>>(
+                valueListenable: _logs,
+                builder: (context, entries, _) => ListView.builder(
+                  itemCount: entries.length,
+                  itemBuilder: (context, i) => Text(
+                    entries[entries.length - 1 - i],
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontFamily: "monospace",
+                    ),
                   ),
                 ),
               ),

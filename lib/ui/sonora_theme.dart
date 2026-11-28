@@ -74,7 +74,7 @@ ThemeData sonoraTheme() {
     sliderTheme: SliderThemeData(
       activeTrackColor: SonoraColors.primary,
       inactiveTrackColor: SonoraColors.line,
-      thumbColor: SonoraColors.text,
+      thumbColor: const Color(0xB3DCB96A),
       thumbShape: const RoundSliderThumbShape(
         enabledThumbRadius: 6,
         elevation: 0,
@@ -146,9 +146,10 @@ class SonoraGlassPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: SonoraColors.panel,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: const Color(0x33FFFFFF)),
+        border: Border.all(color: const Color(0x2A7CC7A6), width: 0.8),
         boxShadow: const <BoxShadow>[
-          BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8)),
+          BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 3)),
+          BoxShadow(color: Color(0x40000000), blurRadius: 28, offset: Offset(0, 12)),
         ],
       ),
       child: child,
@@ -158,7 +159,9 @@ class SonoraGlassPanel extends StatelessWidget {
 
 /// Glowing round transport button used on both the regular and fullscreen
 /// player. [prominent] renders the primary play/pause control.
-class SonoraRoundButton extends StatelessWidget {
+/// Hover/press feedback is deliberate but restrained: a 6% lift and a slightly
+/// brighter rim, never a colour flip that breaks the dark music-first mood.
+class SonoraRoundButton extends StatefulWidget {
   final IconData icon;
   final String? tooltip;
   final VoidCallback? onPressed;
@@ -174,37 +177,56 @@ class SonoraRoundButton extends StatelessWidget {
   });
 
   @override
+  State<SonoraRoundButton> createState() => _SonoraRoundButtonState();
+}
+
+class _SonoraRoundButtonState extends State<SonoraRoundButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip ?? "",
-      child: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: prominent ? SonoraColors.primary : const Color(0x1AFFFFFF),
-          border: Border.all(
-            color: prominent
-                ? SonoraColors.primary
-                : const Color(0x33FFFFFF),
+    final prominent = widget.prominent;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: AnimatedScale(
+        scale: _hover && widget.onPressed != null ? 1.06 : 1.0,
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        child: Tooltip(
+          message: widget.tooltip ?? "",
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: prominent ? SonoraColors.primary : const Color(0x1AFFFFFF),
+              border: Border.all(
+                color: prominent
+                    ? SonoraColors.primary
+                    : _hover
+                        ? const Color(0x557CC7A6)
+                        : const Color(0x33FFFFFF),
+              ),
+              boxShadow: prominent
+                  ? <BoxShadow>[
+                      BoxShadow(
+                        color: Color(_hover ? 0x997CC7A6 : 0x667CC7A6),
+                        blurRadius: _hover ? 28 : 22,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : const <BoxShadow>[
+                      BoxShadow(color: Color(0x33000000), blurRadius: 10),
+                    ],
+            ),
+            child: IconButton(
+              icon: Icon(
+                widget.icon,
+                color: prominent ? SonoraColors.background : SonoraColors.text,
+              ),
+              iconSize: prominent ? widget.size * 0.52 : widget.size * 0.46,
+              onPressed: widget.onPressed,
+            ),
           ),
-          boxShadow: prominent
-              ? const <BoxShadow>[
-                  BoxShadow(
-                    color: Color(0x667CC7A6),
-                    blurRadius: 22,
-                    spreadRadius: 1,
-                  ),
-                ]
-              : const <BoxShadow>[
-                  BoxShadow(color: Color(0x33000000), blurRadius: 10),
-                ],
-        ),
-        child: IconButton(
-          icon: Icon(
-            icon,
-            color: prominent ? SonoraColors.background : SonoraColors.text,
-          ),
-          iconSize: prominent ? size * 0.52 : size * 0.46,
-          onPressed: onPressed,
         ),
       ),
     );

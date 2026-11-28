@@ -1,6 +1,7 @@
 import "dart:convert";
 
 import "package:flutter_test/flutter_test.dart";
+import "package:sonora/core/models.dart";
 import "package:sonora/lms/library.dart";
 
 Map<String, dynamic> j(String s) => jsonDecode(s) as Map<String, dynamic>;
@@ -139,6 +140,31 @@ void main() {
         <String>["playlist", "shuffle", "1"],
       ]),
     );
+  });
+
+  test("combined album enrichment keeps first-genre-wins and miss behaviour", () {
+    final albums = <AlbumInfo>[
+      const AlbumInfo(id: "1", name: "甲"),
+      const AlbumInfo(id: "2", name: "乙", genre: "原有"),
+      const AlbumInfo(id: "3", name: "丙"),
+    ];
+    final tracks = parseLmsTracks(
+      j(
+        "{\"result\":{\"titles_loop\":["
+        "{\"id\":11,\"title\":\"a1\",\"album\":\"甲\",\"genre\":\"爵士\"},"
+        "{\"id\":12,\"title\":\"a2\",\"album\":\"甲\",\"genre\":\"古典\"},"
+        "{\"id\":21,\"title\":\"b1\",\"album\":\"乙\",\"genre\":\"摇滚\"}]}}",
+      ),
+    );
+    final enriched = applyLmsAlbumGenres(albums, tracks);
+    expect(enriched.length, 3);
+    // 与原实现一致：第一首带流派的曲目胜出并覆盖专辑原值；无命中保留原值。
+    expect(enriched[0].genre, "爵士");
+    expect(enriched[1].genre, "摇滚");
+    expect(enriched[2].genre, "");
+    // 输入对象未被修改（纯函数）。
+    expect(albums[0].genre, "");
+    expect(albums[1].genre, "原有");
   });
 
   test("representative tracks are one distinct id per album", () {

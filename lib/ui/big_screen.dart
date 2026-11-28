@@ -136,7 +136,11 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       controller.position.maxScrollExtent,
     );
     if ((controller.offset - offset).abs() < 0.5) return;
-    controller.jumpTo(offset);
+    controller.animateTo(
+      offset,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   @override
@@ -211,7 +215,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   Widget _topBar() {
     return Padding(
       key: const Key("big-screen-topbar"),
-      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       child: Row(
         children: <Widget>[
           if (widget.playing)
@@ -222,9 +226,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           const Text(
             "SONORA",
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
-              letterSpacing: 4,
+              letterSpacing: 5,
               color: SonoraColors.primary,
             ),
           ),
@@ -233,7 +237,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             "NOW PLAYING",
             style: TextStyle(
               fontSize: 10,
-              letterSpacing: 2,
+              letterSpacing: 2.4,
               color: SonoraColors.text3,
             ),
           ),
@@ -294,7 +298,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         .clamp(250.0, 520.0);
     final rightWidth = (width * 0.31).clamp(340.0, 540.0);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 26),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -305,7 +309,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               ),
             ),
           ),
-          const SizedBox(width: 30),
+          const SizedBox(width: 28),
           SizedBox(
             width: rightWidth,
             child: Column(
@@ -329,7 +333,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         (width * 0.24 < height * 0.28 ? width * 0.24 : height * 0.28)
             .clamp(130.0, 260.0);
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -369,6 +373,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(compact ? 18 : 28),
+              border: Border.all(color: const Color(0x3D7CC7A6), width: 1),
               boxShadow: <BoxShadow>[
                 BoxShadow(
                   color: const Color(0x667CC7A6),
@@ -410,9 +415,10 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: compact ? 24 : 40,
+              fontSize: compact ? 25 : 42,
               fontWeight: FontWeight.w700,
-              height: 1.15,
+              height: 1.12,
+              letterSpacing: -0.6,
               color: Colors.white,
             ),
           ),
@@ -429,7 +435,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: compact ? 13 : 17,
+              fontSize: compact ? 13 : 16,
+              letterSpacing: 0.3,
+              height: 1.4,
               color: SonoraColors.text2,
             ),
           ),
@@ -475,10 +483,18 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   children: <Widget>[
                     Container(
                       width: 3,
-                      height: active ? 26 : 0,
+                      height: active ? 28 : 0,
                       decoration: BoxDecoration(
                         color: SonoraColors.primary,
                         borderRadius: BorderRadius.circular(2),
+                        boxShadow: active
+                            ? const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x997CC7A6),
+                                  blurRadius: 10,
+                                ),
+                              ]
+                            : const <BoxShadow>[],
                       ),
                     ),
                     SizedBox(width: active ? 12 : 15),
@@ -533,8 +549,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             const Text(
               "歌词",
               style: TextStyle(
-                fontSize: 13,
-                letterSpacing: 3,
+                fontSize: 12,
+                letterSpacing: 3.4,
                 color: SonoraColors.text2,
               ),
             ),
@@ -544,7 +560,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                 "LIVE",
                 style: TextStyle(
                   fontSize: 10,
-                  letterSpacing: 2,
+                  letterSpacing: 2.4,
+                  fontWeight: FontWeight.w700,
                   color: SonoraColors.gold,
                 ),
               ),
@@ -561,7 +578,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             decoration: BoxDecoration(
               color: const Color(0x29081418),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0x2AFFFFFF)),
+              border: Border.all(color: const Color(0x267CC7A6)),
             ),
             child: body,
           ),
@@ -592,8 +609,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           Text(
             panel.label,
             style: const TextStyle(
-              fontSize: 12,
-              letterSpacing: 2,
+              fontSize: 11,
+              letterSpacing: 2.6,
               color: SonoraColors.primary,
             ),
           ),

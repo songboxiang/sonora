@@ -223,6 +223,67 @@ Future<List<AlbumInfo>> enrichLmsAlbumsWithCovers(
   }).toList();
 }
 
+/// Fetch the catalogue once and enrich albums with both genre and cover id.
+///
+/// The two older helpers each fetched `tracks 0 3000` on their own, so a single
+/// library load transferred the full catalogue twice. This combined path keeps
+/// identical results (first track with a genre wins; per-album cover lookup)
+/// while halving the largest request on the library-load path.
+Future<List<AlbumInfo>> enrichLmsAlbums(
+  LmsTarget target,
+  List<AlbumInfo> albums, {
+  bool includeCovers = true,
+  int count = 3000,
+  int concurrency = 6,
+  void Function(String)? onError,
+}) async {
+  if (albums.isEmpty) return albums;
+  final tracks = await fetchLmsTracks(target, count: count, onError: onError);
+  if (tracks.isEmpty) return albums;
+
+  var result = applyLmsAlbumGenres(albums, tracks);
+  if (!includeCovers) return result;
+
+  final representative = lmsRepresentativeTracks(tracks);
+  final coverByAlbum = <String, String>{};
+  final keys = representative.keys.toList();
+  var cursor = 0;
+  final workers = List.generate(concurrency, (_) async {
+    while (cursor < keys.length) {
+      final name = keys[cursor++];
+      final cid = await lmsTrackCoverId(
+        target,
+        representative[name] ?? "",
+        onError: onError,
+      );
+      if (cid.isNotEmpty) coverByAlbum[name] = cid;
+    }
+  });
+  await Future.wait(workers);
+  result = result.map((a) {
+    final cid = coverByAlbum[a.name] ?? "";
+    return cid.isEmpty ? a : a.copyWith(coverId: cid);
+  }).toList();
+  return result;
+}
+
+/// Pure genre enrichment shared by [enrichLmsAlbums] and its legacy helper.
+/// First track carrying a genre wins, matching the previous implementation.
+List<AlbumInfo> applyLmsAlbumGenres(
+  List<AlbumInfo> albums,
+  List<SongInfo> tracks,
+) {
+  final genreByAlbum = <String, String>{};
+  for (final t in tracks) {
+    if (t.album.isEmpty || t.genre.isEmpty) continue;
+    genreByAlbum.putIfAbsent(t.album, () => t.genre);
+  }
+  return albums.map((a) {
+    final genre = genreByAlbum[a.name];
+    return genre == null || genre.isEmpty ? a : a.copyWith(genre: genre);
+  }).toList();
+}
+
 /// Parse the coverid from a songinfo response (tags:Gc).
 String parseLmsCoverId(Map<String, dynamic> root) {
   final loop = _asList(lmsResult(root)["songinfo_loop"]);
@@ -260,15 +321,7 @@ Future<List<AlbumInfo>> enrichLmsAlbumsWithGenres(
   if (albums.isEmpty) return albums;
   final tracks = await fetchLmsTracks(target, count: count, onError: onError);
   if (tracks.isEmpty) return albums;
-  final byAlbum = <String, String>{};
-  for (final t in tracks) {
-    if (t.album.isEmpty || t.genre.isEmpty) continue;
-    byAlbum.putIfAbsent(t.album, () => t.genre);
-  }
-  return albums.map((a) {
-    final g = byAlbum[a.name];
-    return g == null || g.isEmpty ? a : a.copyWith(genre: g);
-  }).toList();
+  return applyLmsAlbumGenres(albums, tracks);
 }
 
 Future<List<ArtistInfo>> fetchLmsArtists(
