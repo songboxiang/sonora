@@ -414,13 +414,32 @@ Map<String, String> lmsRepresentativeTracks(List<SongInfo> tracks) {
   return out;
 }
 
-/// Append a library track to the current play queue.
-List<String> lmsQueueCommand(String trackId) =>
-    <String>["playlist", "add", "track_id:$trackId"];
+String _lmsTrackId(String id) =>
+    id.startsWith("track_id:") ? id.substring("track_id:".length) : id;
 
-/// Append a library track to a saved server-side playlist.
-List<String> lmsSavedPlaylistCommand(String playlistName, String trackId) =>
-    <String>["playlist", "add", playlistName, "track_id:$trackId"];
+/// Append a library track to the current play queue. `playlist add` treats
+/// `track_id:X` as a URL and silently ignores it on LMS 9; playlistcontrol is
+/// the only command that reliably appends database tracks.
+List<String> lmsQueueCommand(String trackId) => <String>[
+  "playlistcontrol",
+  "cmd:add",
+  "track_id:${_lmsTrackId(trackId)}",
+];
+
+/// Replace the whole play queue with the given library tracks in order.
+/// `play_index` starts playback from that position without reloading the queue.
+List<String> lmsLoadTracksCommand(
+  List<String> trackIds, {
+  int playIndex = 0,
+}) {
+  final ids = trackIds.map(_lmsTrackId).where((id) => id.isNotEmpty).join(",");
+  return <String>[
+    "playlistcontrol",
+    "cmd:load",
+    "track_id:$ids",
+    if (playIndex > 0) "play_index:$playIndex",
+  ];
+}
 
 /// repeat: 0 off, 1 all, 2 single. shuffle: 0 off, 1 on.
 List<List<String>> lmsModeCommands(int repeat, int shuffle) =>

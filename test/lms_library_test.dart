@@ -127,11 +127,23 @@ void main() {
     expect(lmsSeekCommand(0), equals(<String>["time", "0"]));
   });
 
-  test("queue, playlist and mode commands use supported LMS CLI", () {
-    expect(lmsQueueCommand("4425"), equals(<String>["playlist", "add", "track_id:4425"]));
+  test("queue and mode commands use supported LMS CLI", () {
     expect(
-      lmsSavedPlaylistCommand("Sonora", "4425"),
-      equals(<String>["playlist", "add", "Sonora", "track_id:4425"]),
+      lmsQueueCommand("4425"),
+      equals(<String>["playlistcontrol", "cmd:add", "track_id:4425"]),
+    );
+    expect(
+      lmsLoadTracksCommand(<String>["4425", "4426", "4427"], playIndex: 1),
+      equals(<String>[
+        "playlistcontrol",
+        "cmd:load",
+        "track_id:4425,4426,4427",
+        "play_index:1",
+      ]),
+    );
+    expect(
+      lmsLoadTracksCommand(<String>["track_id:4425"]),
+      equals(<String>["playlistcontrol", "cmd:load", "track_id:4425"]),
     );
     expect(
       lmsModeCommands(2, 1),

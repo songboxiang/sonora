@@ -491,6 +491,37 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  /// Play a list as one queue: local queue on Navidrome, server-side queue on
+  /// LMS so next/previous follow the same order as the displayed list.
+  Future<void> _playSongList(
+    List<SongInfo> songs, {
+    int startIndex = 0,
+  }) async {
+    if (songs.isEmpty) return;
+    final index = startIndex < 0
+        ? 0
+        : (startIndex >= songs.length ? songs.length - 1 : startIndex);
+    if (_source == "navidrome") {
+      if (mounted) setState(() => _songs = List<SongInfo>.from(songs));
+      await _playSong(songs[index]);
+      return;
+    }
+    final ids = songs.map((s) => s.id).where((id) => id.isNotEmpty).toList();
+    if (ids.isEmpty) return;
+    final wantedId = songs[index].id;
+    final serverIndex = ids.indexOf(wantedId);
+    if (mounted) {
+      setState(() {
+        _songs = List<SongInfo>.from(songs);
+        _currentSong = songs[index];
+      });
+    }
+    await _command(
+      lmsLoadTracksCommand(ids, playIndex: serverIndex < 0 ? 0 : serverIndex),
+      "播放列表 ${songs.length} 首",
+    );
+  }
+
   Future<void> _playAllFavorites() async {
     final songs = _visibleFavorites;
     if (songs.isEmpty) {
@@ -502,11 +533,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       );
       return;
     }
-    setState(() {
-      _songs = songs;
-      _showFavoritesOnly = false;
-    });
-    await _playSong(songs.first);
+    if (mounted) setState(() => _showFavoritesOnly = false);
+    await _playSongList(songs);
+  }
+
+  Future<void> _playFavoritesFrom(SongInfo song) async {
+    final songs = _visibleFavorites;
+    final index = songs.indexWhere((s) => s.id == song.id);
+    await _playSongList(songs, startIndex: index < 0 ? 0 : index);
   }
 
   void _openPlayerPage() => setState(() => _playerOpen = true);
@@ -3616,15 +3650,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Future<void> _playPlaylistSongs(List<SongInfo> songs) async {
     if (songs.isEmpty) return;
-    if (_activeLibrary == "navidrome" && mounted) {
-      setState(() => _songs = List<SongInfo>.from(songs));
-    }
-    await _playSong(songs.first);
-    if (_activeLibrary == "lms") {
-      for (final song in songs.skip(1)) {
-        await _queueSong(song);
-      }
-    }
+    await _playSongList(songs);
     _log("已播放歌单 ${songs.length} 首");
   }
 
@@ -4179,7 +4205,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     return Icon(Icons.album, size: size * 0.55);
   }
 
-  Widget _songListPanel(List<SongInfo> songs) {
+  Widget _songListPanel(
+    List<SongInfo> songs, {
+    Future<void> Function(SongInfo)? onTap,
+  }) {
     if (songs.isEmpty) {
       return const Center(
         child: Text(
@@ -4208,7 +4237,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             formatDuration(song.duration),
             style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
           ),
-          onTap: () => unawaited(_playSong(song)),
+          onTap: () {
+            final handler = onTap;
+            if (handler != null) {
+              unawaited(handler(song));
+            } else {
+              unawaited(_playSong(song));
+            }
+          },
         );
       },
     );
@@ -4264,9 +4300,38 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             const Divider(color: SonoraColors.line, height: 1),
             const SizedBox(height: 4),
             Expanded(
-              child: _queuePanelTab == "queue"
-                  ? _songListPanel(_songs)
-                  : _songListPanel(_visibleFavorites),
+              child: Column(
+                children: <Widget>[
+                  if (_queuePanelTab == "favorites")
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          "收藏曲目 ${_visibleFavorites.length}",
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: SonoraColors.text3,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: _visibleFavorites.isEmpty
+                              ? null
+                              : () => unawaited(_playAllFavorites()),
+                          icon: const Icon(Icons.play_arrow, size: 14),
+                          label: const Text("播放全部", style: TextStyle(fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                  Expanded(
+                    child: _queuePanelTab == "queue"
+                        ? _songListPanel(_songs)
+                        : _songListPanel(
+                            _visibleFavorites,
+                            onTap: _playFavoritesFrom,
+                          ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

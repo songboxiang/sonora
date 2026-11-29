@@ -190,4 +190,17 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     expect(find.text("还没有歌单\n点右上角 + 新建"), findsOneWidget);
   });
 
+  testWidgets("收藏标签可以整体播放并成为队列", (tester) async {
+    await pumpApp(tester);
+    final queueButtons = find.byTooltip("播放队列");
+    expect(queueButtons, findsWidgets);
+    await tester.tap(queueButtons.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("我的收藏 0").last);
+    await tester.pumpAndSettle();
+    expect(find.text("收藏曲目 0"), findsOneWidget);
+    expect(find.text("播放全部"), findsOneWidget);
+    await settle(tester);
+  });
+
 }
