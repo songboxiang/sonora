@@ -182,4 +182,44 @@ void main() {
     expect(picked.length, 3);
     expect(picked, equals(<String, String>{"甲": "11", "乙": "21", "丙": "31"}));
   });
+  test("parseLmsTracks reads LMS track numbers and technical fields", () {
+    final root = j(
+      "{\"result\":{\"titles_loop\":[{\"id\":1,\"title\":\"b\","
+      "\"album\":\"[2019]A\",\"tracknum\":\"7\",\"year\":\"2020\","
+      "\"filesize\":\"123\",\"url\":\"file:///music/CD2/07 b.flac\"}]}}",
+    );
+    final s = parseLmsTracks(root).single;
+    expect(s.track, 7);
+    expect(s.disc, 2);
+    expect(s.year, 2020);
+    expect(s.size, 123);
+    expect(s.path, contains("CD2"));
+    expect(s.trackText, "2-7");
+  });
+
+  test("sortLmsAlbumTracks orders by track number and keeps unknowns last", () {
+    final songs = <SongInfo>[
+      const SongInfo(id: "3", title: "t3", track: 3),
+      const SongInfo(id: "1", title: "t1", track: 1),
+      const SongInfo(id: "x", title: "no number"),
+      const SongInfo(id: "2", title: "t2", track: 2),
+    ];
+    expect(
+      sortLmsAlbumTracks(songs).map((s) => s.id).toList(),
+      equals(<String>["1", "2", "3", "x"]),
+    );
+  });
+
+  test("sortLmsAlbumTracks groups discs before track numbers", () {
+    final songs = <SongInfo>[
+      const SongInfo(id: "b1", title: "b1", disc: 2, track: 1),
+      const SongInfo(id: "a3", title: "a3", disc: 1, track: 3),
+      const SongInfo(id: "a1", title: "a1", disc: 1, track: 1),
+    ];
+    expect(
+      sortLmsAlbumTracks(songs).map((s) => s.id).toList(),
+      equals(<String>["a1", "a3", "b1"]),
+    );
+  });
+
 }

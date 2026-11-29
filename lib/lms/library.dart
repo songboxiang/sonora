@@ -21,6 +21,11 @@ int _seconds(dynamic v) {
       0;
 }
 
+int _int(dynamic v) {
+  if (v is num) return v.round();
+  return int.tryParse(v.toString()) ?? 0;
+}
+
 /// `albums 0 N album` → albums_loop。
 List<AlbumInfo> parseLmsAlbums(Map<String, dynamic> root, {String base = ""}) {
   final loop = _asList(lmsResult(root)["albums_loop"]);
@@ -64,12 +69,15 @@ int _yearFromAlbumName(String name) {
   return int.tryParse(m.group(1) ?? "") ?? 0;
 }
 
-/// `tracks 0 N` → titles_loop。LMS 的 duration 是浮点秒。
+/// `tracks 0 N tags:lagdctyJfu` → titles_loop。LMS 默认只返回基础字段，
+/// 必须显式请求 tags 才会带出 tracknum / coverid / filesize / url 等扩展字段。
+/// 旧服务器忽略 tags 时保持兼容：编号缺失则排序时维持原顺序。
 List<SongInfo> parseLmsTracks(Map<String, dynamic> root, {String base = ""}) {
   final loop = _asList(lmsResult(root)["titles_loop"]);
   return loop.map((e) {
     final m = _asMap(e) ?? <String, dynamic>{};
     final coverId = _str(m["coverid"] ?? m["artwork_track_id"]);
+    final rawYear = _int(m["year"]);
     return SongInfo(
       id: _str(m["id"]),
       title: _str(m["title"]),
@@ -80,9 +88,40 @@ List<SongInfo> parseLmsTracks(Map<String, dynamic> root, {String base = ""}) {
           ? ""
           : "$base/music/$coverId/cover",
       genre: _str(m["genre"]),
-      year: _yearFromAlbumName(_str(m["album"])),
+      year: rawYear > 0 ? rawYear : _yearFromAlbumName(_str(m["album"])),
+      track: _int(m["tracknum"] ?? m["track"]),
+      disc: _int(m["disc"] ?? m["discnumber"] ?? _discFromUrl(_str(m["url"]))),
+      path: _str(m["url"] ?? m["path"]),
+      size: _int(m["filesize"] ?? m["size"]),
     );
   }).toList();
+}
+
+/// 部分 LMS 版本没有 disc tag，但曲目 URL 里保留 `CD1` / `Disc 2` 目录。
+int _discFromUrl(String url) {
+  final m = RegExp(r"(?:CD|Disc|disc)\s*(\d+)").firstMatch(url);
+  return m == null ? 0 : (int.tryParse(m.group(1) ?? "") ?? 0);
+}
+
+/// 按碟号 + 曲目编号排序专辑曲目；编号相同的保持服务器原顺序。
+/// 无编号的曲目统一排在末尾，避免旧服务器缺字段时打乱既有顺序。
+List<SongInfo> sortLmsAlbumTracks(List<SongInfo> songs) {
+  const missing = 1 << 30;
+  final indexed = songs.asMap().entries.toList();
+  indexed.sort((a, b) {
+    final sa = a.value;
+    final sb = b.value;
+    final discA = sa.disc > 0 ? sa.disc : 0;
+    final discB = sb.disc > 0 ? sb.disc : 0;
+    final trackA = sa.track > 0 ? sa.track : missing;
+    final trackB = sb.track > 0 ? sb.track : missing;
+    final d = discA.compareTo(discB);
+    if (d != 0) return d;
+    final t = trackA.compareTo(trackB);
+    if (t != 0) return t;
+    return a.key.compareTo(b.key);
+  });
+  return indexed.map((e) => e.value).toList();
 }
 
 /// `artists 0 N` → artists_loop。
@@ -170,6 +209,10 @@ Future<List<AlbumInfo>> fetchLmsAlbums(
 
 /// LMS 的 `albumtracks` 在部分服务器上会直接断连，`tracks` 带过滤参数也常被忽略；
 /// 因此取全量后在本地按专辑名过滤，结果稳定且可复现。
+/// `tags:lagdctyJfu` 让 LMS 返回曲目编号、封面、文件大小等扩展字段，
+/// 专辑展开时按碟号 + tracknum 排序，与服务器曲目编号一致。
+const String _lmsTrackTags = "lagdctyJfu";
+
 Future<List<SongInfo>> fetchLmsTracks(
   LmsTarget target, {
   int count = 2000,
@@ -178,12 +221,14 @@ Future<List<SongInfo>> fetchLmsTracks(
 }) async {
   final root = await lmsRpc(target, [
     "",
-    ["tracks", 0, count],
+    ["tracks", 0, count, "tags:$_lmsTrackTags"],
   ], onError: onError);
   if (root == null) return const <SongInfo>[];
   final all = parseLmsTracks(root, base: target.baseUrl);
   if (album == null || album.isEmpty) return all;
-  return all.where((s) => s.album == album).toList();
+  return sortLmsAlbumTracks(
+    all.where((s) => s.album == album).toList(),
+  );
 }
 
 /// LMS exposes cover art id only through `songinfo ... tags:Gc`, never in
