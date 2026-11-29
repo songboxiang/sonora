@@ -23,6 +23,7 @@ import "squeezelite/core_runner.dart";
 import "ui/sonora_theme.dart";
 import "ui/big_screen.dart";
 import "ui/keyboard_shortcuts.dart";
+import "ui/playlists.dart";
 
 /// Startup auto-restore can be disabled in widget tests to avoid real network
 /// and CoreRunner side effects. Production always keeps the default true.
@@ -309,7 +310,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _user.text = _settings.lmsUser;
     _pass.text = _settings.lmsPassword;
     _lmsCreds.text = _settings.lmsCredsPath;
-    _loadActiveServerIntoControllers();
     _appZipUrl.text = _settings.appZipUrl;
     _appSumsUrl.text = _settings.appSumsUrl;
     _activeLibrary = _settings.activeLibrary == "navidrome"
@@ -322,6 +322,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _selectedServerKey = _activeLibrary == "lms"
         ? "lms"
         : _settings.activeServerId;
+    // Must happen AFTER _selectedServerKey is resolved: loading while the key
+    // is still "lms" fills every server controller with empty strings, and a
+    // later save silently wipes the stored server address.
+    _loadActiveServerIntoControllers();
     _coreParams = _settings.coreParams;
     _syncParamControllers();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2306,6 +2310,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final index = _settings.servers.indexWhere((item) => item.id == key);
     if (index >= 0) {
       final s = _settings.servers[index];
+      // Defensive guard: a controller that was never loaded must not erase
+      // an existing server address during an unrelated settings save.
+      final controllersEmpty = host.isEmpty &&
+          _navExternalHost.text.trim().isEmpty &&
+          user.isEmpty &&
+          password.isEmpty;
+      if (controllersEmpty && s.host.isNotEmpty) return;
       if (s.host != host || s.externalHost != _navExternalHost.text.trim()) {
         _navResolvedHost = "";
         _navResolvedServerId = "";
@@ -3517,31 +3528,187 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     await _command(lmsQueueCommand(song.id), "加入队列");
   }
 
-  Future<void> _saveSongToPlaylist(SongInfo song) async {
-    if (_source == "navidrome") {
-      final target = _navidromeTarget();
-      if (target == null) return;
-      final id = await fetchOrCreateNavidromePlaylist(
-        target,
-        onError: _log,
+  Widget _playlistsScreen() {
+    final isLms = _activeLibrary == "lms";
+    return PlaylistScaffold(
+      sourceLabel: isLms ? _settings.lmsName : _currentServerName,
+      loadPlaylists: () async {
+        if (isLms) {
+          final target = _target;
+          return target == null
+              ? const <PlaylistInfo>[]
+              : fetchLmsPlaylists(target, onError: _log);
+        }
+        final target = _navidromeTarget();
+        return target == null
+            ? const <PlaylistInfo>[]
+            : fetchNavidromePlaylists(target, onError: _log);
+      },
+      loadTracks: (pl) async {
+        if (isLms) {
+          final target = _target;
+          return target == null
+              ? const <PlaylistEntry>[]
+              : fetchLmsPlaylistTracks(target, pl.id, onError: _log);
+        }
+        final target = _navidromeTarget();
+        return target == null
+            ? const <PlaylistEntry>[]
+            : fetchNavidromePlaylistTracks(target, pl.id, onError: _log);
+      },
+      createPlaylist: (name) async {
+        if (isLms) {
+          final target = _target;
+          return target == null
+              ? ""
+              : createLmsPlaylist(target, name, onError: _log);
+        }
+        final target = _navidromeTarget();
+        return target == null
+            ? ""
+            : createNavidromePlaylist(target, name, onError: _log);
+      },
+      renamePlaylist: (pl, name) async {
+        if (isLms) {
+          final target = _target;
+          if (target == null) return false;
+          return renameLmsPlaylist(target, pl.id, name, onError: _log);
+        }
+        final target = _navidromeTarget();
+        if (target == null) return false;
+        return renameNavidromePlaylist(target, pl.id, name, onError: _log);
+      },
+      deletePlaylist: (pl) async {
+        if (isLms) {
+          final target = _target;
+          if (target == null) return false;
+          return deleteLmsPlaylist(target, pl.id, onError: _log);
+        }
+        final target = _navidromeTarget();
+        if (target == null) return false;
+        return deleteNavidromePlaylist(target, pl.id, onError: _log);
+      },
+      removeTrack: (pl, entry) async {
+        if (isLms) {
+          final target = _target;
+          if (target == null) return false;
+          return removeLmsPlaylistTrack(
+            target,
+            pl.id,
+            entry.index,
+            onError: _log,
+          );
+        }
+        final target = _navidromeTarget();
+        if (target == null) return false;
+        return removeNavidromePlaylistTrack(
+          target,
+          pl.id,
+          entry.index,
+          onError: _log,
+        );
+      },
+      playAll: (songs) => _playPlaylistSongs(songs),
+      playSong: (song) => _playSong(song),
+      onLog: _log,
+    );
+  }
+
+  Future<void> _playPlaylistSongs(List<SongInfo> songs) async {
+    if (songs.isEmpty) return;
+    if (_activeLibrary == "navidrome" && mounted) {
+      setState(() => _songs = List<SongInfo>.from(songs));
+    }
+    await _playSong(songs.first);
+    if (_activeLibrary == "lms") {
+      for (final song in songs.skip(1)) {
+        await _queueSong(song);
+      }
+    }
+    _log("已播放歌单 ${songs.length} 首");
+  }
+
+  Future<void> _showPlaylistPicker(
+    SongInfo song,
+    TapDownDetails details,
+  ) async {
+    final isLms = _activeLibrary == "lms";
+    final lmsTarget = _target;
+    final navTarget = _navidromeTarget();
+    final playlists = isLms
+        ? (lmsTarget == null
+            ? const <PlaylistInfo>[]
+            : await fetchLmsPlaylists(lmsTarget, onError: _log))
+        : (navTarget == null
+            ? const <PlaylistInfo>[]
+            : await fetchNavidromePlaylists(navTarget, onError: _log));
+    if (!mounted) return;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromSize(
+        Rect.fromLTWH(details.globalPosition.dx, details.globalPosition.dy, 0, 0),
+        MediaQuery.of(context).size,
+      ),
+      items: <PopupMenuEntry<String>>[
+        ...playlists.map(
+          (p) => PopupMenuItem<String>(value: p.id, child: Text(p.name)),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(value: "__new__", child: Text("新建歌单…")),
+      ],
+    );
+    if (choice == null) return;
+    String playlistId = choice;
+    if (choice == "__new__") {
+      if (!mounted) return;
+      final controller = TextEditingController();
+      final name = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: SonoraColors.surface,
+          title: const Text(
+            "新建歌单",
+            style: TextStyle(color: SonoraColors.text),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: const TextStyle(color: SonoraColors.text),
+            decoration: const InputDecoration(
+              labelText: "歌单名称",
+              labelStyle: TextStyle(color: SonoraColors.text3),
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("取消"),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text("创建"),
+            ),
+          ],
+        ),
       );
-      if (id.isEmpty) {
-        _log("加入播放列表失败：服务器未返回播放列表");
+      if (name == null || name.isEmpty) return;
+      playlistId = isLms
+          ? await createLmsPlaylist(lmsTarget!, name, onError: _log)
+          : await createNavidromePlaylist(navTarget!, name, onError: _log);
+      if (playlistId.isEmpty) {
+        _log("新建歌单失败");
         return;
       }
-      final ok = await addNavidromeSongToPlaylist(
-        target,
-        id,
-        song.id,
-        onError: _log,
-      );
-      _log(ok ? "已加入播放列表 Sonora：${song.title}" : "加入播放列表失败");
-      return;
     }
-    await _command(
-      lmsSavedPlaylistCommand("Sonora", song.id),
-      "加入播放列表 Sonora",
-    );
+    final ok = isLms
+        ? await addLmsPlaylistTrack(lmsTarget!, playlistId, song, onError: _log)
+        : await addNavidromeSongToPlaylist(
+            navTarget!,
+            playlistId,
+            song.id,
+            onError: _log,
+          );
+    _log(ok ? "已加入歌单：${song.title}" : "加入歌单失败");
   }
 
   Future<void> _showSongMenu(
@@ -3558,7 +3725,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       items: <PopupMenuEntry<String>>[
         PopupMenuItem<String>(value: "play", child: Text("立即播放")),
         PopupMenuItem<String>(value: "queue", child: Text("添加到播放队列")),
-        PopupMenuItem<String>(value: "playlist", child: Text("添加到播放列表")),
+        PopupMenuItem<String>(value: "playlist", child: Text("添加到歌单…")),
         PopupMenuItem<String>(value: "info", child: Text("查看曲目资料")),
         PopupMenuItem<String>(
           value: "fav",
@@ -3573,7 +3740,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       case "queue":
         await _queueSong(song);
       case "playlist":
-        await _saveSongToPlaylist(song);
+        await _showPlaylistPicker(song, details);
       case "info":
         await _showSongInfo(song);
       case "fav":
@@ -5137,6 +5304,19 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         actions: <Widget>[
+          SizedBox(
+            width: 34,
+            child: IconButton(
+              icon: const Icon(Icons.playlist_play, size: 18),
+              tooltip: "自建歌单",
+              padding: EdgeInsets.zero,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => _playlistsScreen()),
+                );
+              },
+            ),
+          ),
           SizedBox(
             width: 34,
             child: IconButton(

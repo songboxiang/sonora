@@ -446,3 +446,162 @@ Future<bool> playLmsTrack(
   ], onError: onError);
   return root != null;
 }
+
+/// ---- Saved playlists ---------------------------------------------------
+/// LMS uses the plural `playlists` CLI family. The singular `playlist tracks`
+/// closes the connection on this server, so never use it for saved playlists.
+
+List<PlaylistInfo> parseLmsPlaylists(Map<String, dynamic> root) {
+  final loop = _asList(lmsResult(root)["playlists_loop"]);
+  return loop.map((e) {
+    final m = _asMap(e) ?? <String, dynamic>{};
+    final name = _str(m["playlist"] ?? m["name"] ?? m["favorites_title"]);
+    if (name.isEmpty) return null;
+    return PlaylistInfo(id: _str(m["id"]), name: name, source: "lms");
+  }).whereType<PlaylistInfo>().toList();
+}
+
+Future<List<PlaylistInfo>> fetchLmsPlaylists(
+  LmsTarget target, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(target, [
+    "",
+    ["playlists", 0, 500, "tags:u"],
+  ], onError: onError);
+  return root == null ? const <PlaylistInfo>[] : parseLmsPlaylists(root);
+}
+
+/// `playlists tracks 0 N playlist_id:X` → playlisttracks_loop. The `id` field
+/// is the playlist entry id, not the track id; the real track id lives in
+/// `url` as `track_id:<id>`.
+List<PlaylistEntry> parseLmsPlaylistTracks(
+  Map<String, dynamic> root, {
+  String base = "",
+}) {
+  final loop = _asList(lmsResult(root)["playlisttracks_loop"]);
+  return loop.asMap().entries.map((e) {
+    final m = _asMap(e.value) ?? <String, dynamic>{};
+    final url = _str(m["url"]);
+    final match = RegExp(r"track_id:(\d+)").firstMatch(url);
+    final trackId = match?.group(1) ?? "";
+    final coverId = _str(m["coverid"] ?? m["artwork_track_id"]);
+    final song = SongInfo(
+      id: trackId.isEmpty ? _str(m["id"]) : trackId,
+      title: _str(m["title"]),
+      artist: _str(m["artist"]),
+      album: _str(m["album"]),
+      duration: _seconds(m["duration"]),
+      genre: _str(m["genre"]),
+      year: _int(m["year"]),
+      track: _int(m["tracknum"]),
+      coverUrl: coverId.isEmpty || base.isEmpty
+          ? ""
+          : "$base/music/$coverId/cover",
+    );
+    return PlaylistEntry(
+      song: song,
+      entryId: _str(m["id"]),
+      index: _int(m["playlist index"] ?? e.key),
+    );
+  }).toList();
+}
+
+Future<List<PlaylistEntry>> fetchLmsPlaylistTracks(
+  LmsTarget target,
+  String playlistId, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(target, [
+    "",
+    ["playlists", "tracks", 0, 2000, "playlist_id:$playlistId"],
+  ], onError: onError);
+  return root == null
+      ? const <PlaylistEntry>[]
+      : parseLmsPlaylistTracks(root, base: target.baseUrl);
+}
+
+/// Returns the new playlist id, or "" on failure. If a playlist with the
+/// same name exists LMS returns `overwritten_playlist_id` instead.
+Future<String> createLmsPlaylist(
+  LmsTarget target,
+  String name, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(target, [
+    "",
+    ["playlists", "new", "name:$name"],
+  ], onError: onError);
+  if (root == null) return "";
+  final r = lmsResult(root);
+  return _str(r["playlist_id"] ?? r["overwritten_playlist_id"]);
+}
+
+Future<bool> renameLmsPlaylist(
+  LmsTarget target,
+  String playlistId,
+  String newName, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(target, [
+    "",
+    [
+      "playlists",
+      "rename",
+      "playlist_id:$playlistId",
+      "newname:$newName",
+    ],
+  ], onError: onError);
+  return root != null;
+}
+
+Future<bool> deleteLmsPlaylist(
+  LmsTarget target,
+  String playlistId, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(target, [
+    "",
+    ["playlists", "delete", "playlist_id:$playlistId"],
+  ], onError: onError);
+  return root != null;
+}
+
+Future<bool> addLmsPlaylistTrack(
+  LmsTarget target,
+  String playlistId,
+  SongInfo song, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(target, [
+    "",
+    [
+      "playlists",
+      "edit",
+      "cmd:add",
+      "playlist_id:$playlistId",
+      "title:${song.title}",
+      "url:track_id:${song.id}",
+    ],
+  ], onError: onError);
+  return root != null;
+}
+
+Future<bool> removeLmsPlaylistTrack(
+  LmsTarget target,
+  String playlistId,
+  int index, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(target, [
+    "",
+    [
+      "playlists",
+      "edit",
+      "cmd:delete",
+      "playlist_id:$playlistId",
+      "index:$index",
+    ],
+  ], onError: onError);
+  return root != null;
+}

@@ -272,4 +272,48 @@ void main() {
     expect(genres.single.songCount, 434);
     expect(genres.single.albumCount, 32);
   });
+test("parsePlaylists reads saved playlist ids and names", () {
+    final lists = parsePlaylists(
+      j(
+        "{\"subsonic-response\":{\"playlists\":{\"playlist\":["
+        "{\"id\":\"p1\",\"name\":\"甲\",\"songCount\":3},"
+        "{\"id\":\"p2\",\"name\":\"乙\"}]}}}",
+      ),
+    );
+    expect(lists.length, 2);
+    expect(lists.first.id, "p1");
+    expect(lists.first.name, "甲");
+    expect(lists.first.songCount, 3);
+    expect(lists.first.source, "navidrome");
+  });
+
+  test("parsePlaylistTracks keeps playlist entry indexes", () {
+    final entries = parsePlaylistTracks(
+      j(
+        "{\"subsonic-response\":{\"playlist\":{\"song\":["
+        "{\"id\":\"s1\",\"title\":\"a\",\"artist\":\"甲\","
+        "\"duration\":12,\"coverArt\":\"c1\"},"
+        "{\"id\":\"s2\",\"title\":\"b\"}]}}}",
+      ),
+      base: "http://nav:4533",
+    );
+    expect(entries.length, 2);
+    expect(entries.first.song.id, "s1");
+    expect(entries.first.song.coverUrl, contains("getCoverArt"));
+    expect(entries.first.index, 0);
+    expect(entries.last.song.id, "s2");
+    expect(entries.last.index, 1);
+  });
+
+  test("parsePlaylistTracks accepts Navidrome entry field", () {
+    final entries = parsePlaylistTracks(
+      j(
+        "{\"subsonic-response\":{\"playlist\":{\"entry\":["
+        "{\"id\":\"s9\",\"title\":\"x\"}]}}}",
+      ),
+    );
+    expect(entries.single.song.id, "s9");
+    expect(entries.single.index, 0);
+  });
+
 }

@@ -181,4 +181,13 @@ void main() {
     await settle(tester);
   });
 
+testWidgets("自建歌单入口可打开歌单页", (tester) async {
+    await pumpApp(tester);
+    expect(find.byTooltip("自建歌单"), findsOneWidget);
+    await tester.tap(find.byTooltip("自建歌单"));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(find.textContaining("歌单 ·"), findsWidgets);
+    expect(find.text("还没有歌单\n点右上角 + 新建"), findsOneWidget);
+  });
+
 }

@@ -222,4 +222,33 @@ void main() {
     );
   });
 
+test("parseLmsPlaylists reads saved playlist ids and names", () {
+    final root = j(
+      "{\"result\":{\"count\":2,\"playlists_loop\":["
+      "{\"id\":11,\"playlist\":\"甲\"},"
+      "{\"id\":12,\"name\":\"乙\"}]}}",
+    );
+    final lists = parseLmsPlaylists(root);
+    expect(lists.map((p) => p.id).toList(), equals(<String>["11", "12"]));
+    expect(lists.map((p) => p.name).toList(), equals(<String>["甲", "乙"]));
+    expect(lists.first.source, "lms");
+  });
+
+  test("parseLmsPlaylistTracks extracts real track ids from playlist urls", () {
+    final root = j(
+      "{\"result\":{\"count\":2,\"playlisttracks_loop\":["
+      "{\"id\":501,\"playlist index\":\"0\",\"title\":\"a\","
+      "\"url\":\"track_id:4425\"},"
+      "{\"id\":502,\"playlist index\":\"1\",\"title\":\"b\","
+      "\"url\":\"track_id:4426\"}]}}",
+    );
+    final entries = parseLmsPlaylistTracks(root);
+    expect(entries.length, 2);
+    expect(entries.first.song.id, "4425");
+    expect(entries.first.entryId, "501");
+    expect(entries.first.index, 0);
+    expect(entries.last.song.id, "4426");
+    expect(entries.last.index, 1);
+  });
+
 }

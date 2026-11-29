@@ -713,3 +713,111 @@ Future<bool> addNavidromeSongToPlaylist(
     return false;
   }
 }
+
+/// ---- Saved playlist network helpers (OpenSubsonic) ---------------------
+
+Future<List<PlaylistInfo>> fetchNavidromePlaylists(
+  NavidromeTarget target, {
+  void Function(String)? onError,
+}) async {
+  try {
+    final q = Uri(queryParameters: target.query()).query;
+    final raw = await getText("${target.baseUrl}/getPlaylists?$q");
+    return parsePlaylists(parseJson(raw));
+  } catch (e) {
+    onError?.call("歌单列表 ${e.toString().split('\n').first}");
+    return const <PlaylistInfo>[];
+  }
+}
+
+Future<List<PlaylistEntry>> fetchNavidromePlaylistTracks(
+  NavidromeTarget target,
+  String playlistId, {
+  void Function(String)? onError,
+}) async {
+  try {
+    final q = Uri(queryParameters: target.query({"id": playlistId})).query;
+    final raw = await getText("${target.baseUrl}/getPlaylist?$q");
+    return parsePlaylistTracks(
+      parseJson(raw),
+      base: "http://${target.host}",
+      auth: target.auth,
+    );
+  } catch (e) {
+    onError?.call("歌单曲目 ${e.toString().split('\n').first}");
+    return const <PlaylistEntry>[];
+  }
+}
+
+Future<String> createNavidromePlaylist(
+  NavidromeTarget target,
+  String name, {
+  void Function(String)? onError,
+}) async {
+  try {
+    final q = Uri(queryParameters: target.query({"name": name})).query;
+    final root = parseJson(await getText("${target.baseUrl}/createPlaylist?$q"));
+    final pl = root["subsonic-response"]?["playlist"];
+    return pl is Map ? (pl["id"] ?? "").toString() : "";
+  } catch (e) {
+    onError?.call("新建歌单 ${e.toString().split('\n').first}");
+    return "";
+  }
+}
+
+Future<bool> renameNavidromePlaylist(
+  NavidromeTarget target,
+  String playlistId,
+  String newName, {
+  void Function(String)? onError,
+}) async {
+  try {
+    final q = Uri(
+      queryParameters: target.query({
+        "playlistId": playlistId,
+        "name": newName,
+      }),
+    ).query;
+    final root = parseJson(await getText("${target.baseUrl}/updatePlaylist?$q"));
+    return (root["subsonic-response"]?["status"] ?? "").toString() == "ok";
+  } catch (e) {
+    onError?.call("重命名歌单 ${e.toString().split('\n').first}");
+    return false;
+  }
+}
+
+Future<bool> deleteNavidromePlaylist(
+  NavidromeTarget target,
+  String playlistId, {
+  void Function(String)? onError,
+}) async {
+  try {
+    final q = Uri(queryParameters: target.query({"id": playlistId})).query;
+    final root = parseJson(await getText("${target.baseUrl}/deletePlaylist?$q"));
+    return (root["subsonic-response"]?["status"] ?? "").toString() == "ok";
+  } catch (e) {
+    onError?.call("删除歌单 ${e.toString().split('\n').first}");
+    return false;
+  }
+}
+
+Future<bool> removeNavidromePlaylistTrack(
+  NavidromeTarget target,
+  String playlistId,
+  int index, {
+  void Function(String)? onError,
+}) async {
+  try {
+    final q = Uri(
+      queryParameters: target.query({
+        "playlistId": playlistId,
+        "songIndexToRemove": index.toString(),
+      }),
+    ).query;
+    final root = parseJson(await getText("${target.baseUrl}/updatePlaylist?$q"));
+    return (root["subsonic-response"]?["status"] ?? "").toString() == "ok";
+  } catch (e) {
+    onError?.call("移出歌单 ${e.toString().split('\n').first}");
+    return false;
+  }
+}

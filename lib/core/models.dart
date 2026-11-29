@@ -539,3 +539,46 @@ String _shortDuration(int seconds) {
   final sec = seconds % 60;
   return "$m:${sec.toString().padLeft(2, "0")}";
 }
+
+/// A saved playlist on the active music server (LMS or OpenSubsonic).
+class PlaylistInfo {
+  final String id;
+  final String name;
+  final int songCount;
+  final String source;
+
+  const PlaylistInfo({
+    required this.id,
+    required this.name,
+    this.songCount = 0,
+    this.source = "",
+  });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "id": id,
+    "name": name,
+    "songCount": songCount,
+    "source": source,
+  };
+
+  static PlaylistInfo fromJson(Map<String, dynamic> m) => PlaylistInfo(
+    id: (m["id"] ?? "").toString(),
+    name: (m["name"] ?? "").toString(),
+    songCount: int.tryParse((m["songCount"] ?? 0).toString()) ?? 0,
+    source: (m["source"] ?? "").toString(),
+  );
+}
+
+/// One track inside a saved playlist. [entryId] is the server-side id used
+/// for removal; [index] is the position passed to the remove command.
+class PlaylistEntry {
+  final SongInfo song;
+  final String entryId;
+  final int index;
+
+  const PlaylistEntry({
+    required this.song,
+    required this.entryId,
+    this.index = 0,
+  });
+}

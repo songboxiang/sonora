@@ -296,3 +296,51 @@ String? parseAtomLatestVersion(String xml) {
   }
   return null;
 }
+
+/// Saved playlist parsers (OpenSubsonic getPlaylists / getPlaylist).
+List<PlaylistInfo> parsePlaylists(Map<String, dynamic> root) {
+  final r = response(root);
+  final list = _asList(_asMap(r["playlists"])?["playlist"]);
+  return list.map((e) {
+    final m = _asMap(e) ?? <String, dynamic>{};
+    return PlaylistInfo(
+      id: _str(m["id"]),
+      name: _str(m["name"]),
+      songCount: _int(m["songCount"]),
+      source: "navidrome",
+    );
+  }).toList();
+}
+
+List<PlaylistEntry> parsePlaylistTracks(
+  Map<String, dynamic> root, {
+  String base = "",
+  SubsonicAuth? auth,
+}) {
+  final r = response(root);
+  // Navidrome 0.55.2 returns `entry`; the Subsonic spec calls it `song`.
+  final playlist = _asMap(r["playlist"]);
+  final list = _asList(playlist?["song"] ?? playlist?["entry"]);
+  return list.asMap().entries.map((e) {
+    final m = _asMap(e.value) ?? <String, dynamic>{};
+    final song = SongInfo(
+      id: _str(m["id"]),
+      title: _str(m["title"]),
+      artist: _str(m["artist"]),
+      album: _str(m["album"]),
+      duration: _int(m["duration"]),
+      coverUrl: base.isEmpty
+          ? ""
+          : _coverUrl(base, auth, _str(m["coverArt"]), 300),
+      audio: AudioInfo.fromSubsonic(m),
+      track: _int(m["track"]),
+      disc: _int(m["discNumber"]),
+      year: _int(m["year"]),
+      genre: _str(m["genre"]),
+      path: _str(m["path"]),
+      size: _int(m["size"]),
+      playCount: _int(m["playCount"]),
+    );
+    return PlaylistEntry(song: song, entryId: _str(m["id"]), index: e.key);
+  }).toList();
+}
