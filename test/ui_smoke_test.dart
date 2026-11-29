@@ -203,4 +203,17 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await settle(tester);
   });
 
+  testWidgets("播放器单独一个面板时宽度受限", (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip("打开播放器"));
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const Key("single-player-panel"));
+    expect(panel, findsOneWidget);
+    expect(tester.getSize(panel).width, lessThanOrEqualTo(420));
+    await settle(tester);
+  });
+
 }

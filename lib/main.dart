@@ -4827,7 +4827,26 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
       );
     }
-    if (panels.length == 1) return panels.first;
+    if (panels.length == 1) {
+      // A single panel must not stretch across the whole remaining width.
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final available = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : 420.0;
+          final width = available < 280.0
+              ? available
+              : (available > 420.0 ? 420.0 : available);
+          return Center(
+            child: SizedBox(
+              key: const Key("single-player-panel"),
+              width: width,
+              child: panels.first,
+            ),
+          );
+        },
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: panels.map((p) => Expanded(child: p)).toList(),
