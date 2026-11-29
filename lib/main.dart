@@ -22,6 +22,7 @@ import "navidrome/subsonic.dart";
 import "squeezelite/core_runner.dart";
 import "ui/sonora_theme.dart";
 import "ui/big_screen.dart";
+import "ui/keyboard_shortcuts.dart";
 
 /// Startup auto-restore can be disabled in widget tests to avoid real network
 /// and CoreRunner side effects. Production always keeps the default true.
@@ -210,6 +211,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   String _coreStatus = "未启动";
   PlaybackStatus _status = const PlaybackStatus();
   int _volume = 100;
+  int _volumeBeforeMute = 100;
+
+  /// Shared with the fullscreen route so Escape can leave focus mode.
+  final ValueNotifier<bool> _focusMode = ValueNotifier<bool>(false);
   /// Dedicated notifier: a log line must not rebuild the whole player tree.
   final ValueNotifier<List<String>> _logs =
       ValueNotifier<List<String>>(<String>[]);
@@ -364,6 +369,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _settingsRevision.dispose();
+    _focusMode.dispose();
     _logs.dispose();
     _lyricScroll.dispose();
     _bigScreenLyricScroll.dispose();
@@ -2856,6 +2862,44 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
   }
 
+  void _setFocusMode(bool enabled) {
+    if (_focusMode.value == enabled) return;
+    _focusMode.value = enabled;
+    unawaited(SonoraKeyboardBridge.setEscapeSuppressed(enabled));
+  }
+
+  void _handleEscape() {
+    if (!mounted) return;
+    if (_focusMode.value) {
+      _setFocusMode(false);
+      return;
+    }
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop();
+  }
+
+  void _handleVolumeDelta(int delta) {
+    if (!mounted) return;
+    final next = (_volume + delta).clamp(0, 100);
+    if (next == _volume) return;
+    if (next > 0) _volumeBeforeMute = next;
+    setState(() => _volume = next);
+    unawaited(_setVolume(next));
+  }
+
+  void _handleMute() {
+    if (!mounted) return;
+    if (_volume > 0) {
+      _volumeBeforeMute = _volume;
+      setState(() => _volume = 0);
+      unawaited(_setVolume(0));
+      return;
+    }
+    final restored = _volumeBeforeMute > 0 ? _volumeBeforeMute : 100;
+    setState(() => _volume = restored);
+    unawaited(_setVolume(restored));
+  }
+
   Future<void> _togglePlay() async {
     if (_source == "navidrome") {
       final a = _audio;
@@ -3868,11 +3912,17 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
       ],
       panels: panels,
-      onExit: () => Navigator.of(context).pop(),
+      focusMode: _focusMode,
+      onFocusModeChanged: _setFocusMode,
+      onExit: () {
+        _setFocusMode(false);
+        Navigator.of(context).pop();
+      },
     );
   }
 
   Future<void> _enterFullscreen() async {
+    _setFocusMode(false);
     try {
       await _windowChannel.invokeMethod(
         "setFullScreen",
@@ -5046,7 +5096,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SonoraShortcuts(
+      onTogglePlay: () => unawaited(_togglePlay()),
+      onSkip: (delta) => unawaited(_skip(delta)),
+      onEscape: _handleEscape,
+      onVolumeDelta: _handleVolumeDelta,
+      onMute: _handleMute,
+      child: Scaffold(
       key: _scaffoldKey,
       appBar: AppBar(
         toolbarHeight: 42,
@@ -5154,6 +5210,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   ),
               ],
             ),
+      ),
     );
   }
 

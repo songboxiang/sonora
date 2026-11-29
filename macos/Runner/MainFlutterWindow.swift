@@ -2,6 +2,11 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  /// AppKit consumes Escape in native full screen and all media keys before
+  /// Flutter's key framework sees them. This channel carries those actions.
+  static var keyChannel: FlutterMethodChannel?
+  static var suppressEscape = false
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -26,6 +31,20 @@ class MainFlutterWindow: NSWindow {
         result(FlutterMethodNotImplemented)
       }
     }
+
+    let keyChannel = FlutterMethodChannel(
+      name: "sonora/keys",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    keyChannel.setMethodCallHandler { call, result in
+      if call.method == "setEscapeSuppressed" {
+        let args = call.arguments as? [String: Any]
+        MainFlutterWindow.suppressEscape = args?["enabled"] as? Bool ?? true
+        result(nil)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    MainFlutterWindow.keyChannel = keyChannel
 
     super.awakeFromNib()
   }

@@ -19,6 +19,13 @@ class _Harness extends StatefulWidget {
 
 class _HarnessState extends State<_Harness> {
   bool _lyricsVisible = true;
+  final ValueNotifier<bool> _focus = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +71,8 @@ class _HarnessState extends State<_Harness> {
             ),
           ],
           panels: const <BigScreenPanel>[],
+          focusMode: _focus,
+          onFocusModeChanged: (value) => _focus.value = value,
           onExit: () {},
         ),
       ),
@@ -110,19 +119,27 @@ void main() {
     expect(find.byTooltip("专注模式"), findsOneWidget);
   });
 
-  testWidgets("沉浸模式隐藏控件并轻触封面恢复", (tester) async {
+  testWidgets("专注模式是独立聆听室，轻触封面或退出按钮返回", (tester) async {
     await pumpSubject(tester);
     expect(find.byKey(const Key("big-screen-topbar")), findsOneWidget);
     await tester.tap(find.byKey(const Key("big-screen-cover")));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key("focus-stage")), findsOneWidget);
+    expect(find.text("FOCUS SESSION"), findsOneWidget);
+    expect(find.text("ESC 退出专注"), findsOneWidget);
+    expect(find.text("轻触封面或按 ESC 返回"), findsOneWidget);
     expect(find.byKey(const Key("big-screen-topbar")), findsNothing);
     expect(find.byKey(const Key("big-screen-dock")), findsNothing);
     expect(find.byKey(const Key("immersive-transport")), findsOneWidget);
-    expect(find.text("轻触封面或右上角按钮显示更多控件"), findsOneWidget);
-    await tester.tap(find.byKey(const Key("big-screen-cover")));
+    await tester.tap(find.byKey(const Key("focus-exit")));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key("big-screen-topbar")), findsOneWidget);
     expect(find.byKey(const Key("big-screen-dock")), findsOneWidget);
+    await tester.tap(find.byKey(const Key("big-screen-cover")));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key("big-screen-cover")));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key("focus-stage")), findsNothing);
   });
 
   testWidgets("进入大屏时直接定位到当前歌词", (tester) async {

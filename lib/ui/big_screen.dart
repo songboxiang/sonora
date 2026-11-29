@@ -58,6 +58,9 @@ class BigScreenScaffold extends StatefulWidget {
   final Widget modeBar;
   final List<BigScreenToggle> toggles;
   final List<BigScreenPanel> panels;
+  /// Focus mode lives in the host state so global shortcuts (Esc) can exit it.
+  final ValueNotifier<bool> focusMode;
+  final ValueChanged<bool> onFocusModeChanged;
   final VoidCallback onExit;
 
   const BigScreenScaffold({
@@ -83,6 +86,8 @@ class BigScreenScaffold extends StatefulWidget {
     required this.modeBar,
     required this.toggles,
     required this.panels,
+    required this.focusMode,
+    required this.onFocusModeChanged,
     required this.onExit,
   });
 
@@ -93,7 +98,6 @@ class BigScreenScaffold extends StatefulWidget {
 class _BigScreenScaffoldState extends State<BigScreenScaffold>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
-  bool _immersive = false;
   bool _dockExpanded = false;
 
   @override
@@ -149,65 +153,328 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
     super.dispose();
   }
 
-  void _toggleImmersive() => setState(() => _immersive = !_immersive);
+  bool get _focus => widget.focusMode.value;
+
+  void _setFocus(bool value) => widget.onFocusModeChanged(value);
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: <Widget>[
-        SonoraBackdrop(cover: widget.cover),
-        // Cinematic vignette keeps text legible over bright cover art.
-        const DecoratedBox(
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.focusMode,
+      builder: (context, focus, _) {
+        return Stack(
+          children: <Widget>[
+            SonoraBackdrop(cover: widget.cover),
+            if (focus)
+              _focusAtmosphere()
+            else
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment(0, -0.18),
+                    radius: 0.95,
+                    colors: <Color>[Color(0x00081418), Color(0xB0081418)],
+                  ),
+                ),
+              ),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final width = box.maxWidth;
+                  final height = box.maxHeight;
+                  if (focus) return _focusStage(width, height);
+                  final wide = width >= 980 && height >= 560;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _topBar(),
+                      Expanded(
+                        child: wide
+                            ? _wideStage(width, height)
+                            : _compactStage(width, height),
+                      ),
+                      _dock(full: width >= 1180),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// A deeper, warmer canvas than the regular stage: this is a listening room,
+  /// not the player page with pieces hidden. Repaint-isolated because playback
+  /// polling rebuilds the scaffold several times a second.
+  Widget _focusAtmosphere() {
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.32, -0.12),
+                radius: 1.05,
+                colors: <Color>[Color(0x006B9E88), Color(0xE8061014)],
+              ),
+            ),
+          ),
+          const Positioned(
+            left: -150,
+            top: -130,
+            width: 540,
+            height: 540,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: <Color>[Color(0x2A7CC7A6), Color(0x00081418)],
+                ),
+              ),
+            ),
+          ),
+          const Positioned(
+            right: -190,
+            bottom: -190,
+            width: 580,
+            height: 580,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: <Color>[Color(0x1EDCB96A), Color(0x00081418)],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _focusCover(double side) {
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, child) {
+        final glow = Color.lerp(
+          const Color(0x2E7CC7A6),
+          const Color(0x997CC7A6),
+          widget.playing ? _pulse.value : 0.25,
+        )!;
+        return Container(
+          width: side + 56,
+          height: side + 56,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
+            shape: BoxShape.circle,
             gradient: RadialGradient(
-              center: Alignment(0, -0.18),
-              radius: 0.95,
-              colors: <Color>[Color(0x00081418), Color(0xB0081418)],
+              colors: <Color>[glow, const Color(0x00081418)],
+            ),
+          ),
+          child: child,
+        );
+      },
+      child: GestureDetector(
+        key: const Key("big-screen-cover"),
+        onTap: () => _setFocus(false),
+        child: Container(
+          width: side,
+          height: side,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0x5A7CC7A6), width: 1),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x99000000),
+                blurRadius: 60,
+                offset: Offset(0, 24),
+              ),
+            ],
+          ),
+          child: widget.cover == null
+              ? Icon(Icons.album, size: side * 0.4, color: SonoraColors.text3)
+              : Image(
+                  image: widget.cover!,
+                  width: side,
+                  height: side,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Icon(
+                    Icons.album,
+                    size: side * 0.4,
+                    color: SonoraColors.text3,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _focusStage(double width, double height) {
+    final side =
+        (width * 0.40 < height * 0.46 ? width * 0.40 : height * 0.46)
+            .clamp(200.0, 500.0);
+    final active = widget.activeLyricIndex;
+    final hasLyric = widget.lyricsVisible &&
+        widget.lyrics.isNotEmpty &&
+        active >= 0 &&
+        active < widget.lyrics.length;
+    return Stack(
+      key: const Key("focus-stage"),
+      fit: StackFit.expand,
+      children: <Widget>[
+        Positioned(
+          top: 12,
+          left: 28,
+          right: 28,
+          child: Row(
+            children: <Widget>[
+              if (widget.playing)
+                _NowPlayingPulse(animation: _pulse)
+              else
+                const SizedBox(width: 20),
+              const SizedBox(width: 12),
+              const Text(
+                "FOCUS SESSION",
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 3.6,
+                  color: SonoraColors.primary,
+                ),
+              ),
+              const Spacer(),
+              const Text(
+                "ESC 退出专注",
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 1.4,
+                  color: SonoraColors.text3,
+                ),
+              ),
+              const SizedBox(width: 10),
+              IconButton(
+                key: const Key("focus-exit"),
+                icon: const Icon(Icons.close, size: 18, color: SonoraColors.text2),
+                tooltip: "退出专注模式",
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                onPressed: () => _setFocus(false),
+              ),
+            ],
+          ),
+        ),
+        Align(
+          alignment: Alignment.center,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(32, 58, 32, 150),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                _focusCover(side),
+                const SizedBox(height: 26),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Text(
+                    widget.title.isEmpty ? "未播放" : widget.title,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: side > 360 ? 46 : 34,
+                      fontWeight: FontWeight.w700,
+                      height: 1.08,
+                      letterSpacing: -0.9,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  <String>[
+                    widget.artist,
+                    widget.album,
+                  ].where((value) => value.trim().isNotEmpty).join("  ·  "),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    letterSpacing: 0.6,
+                    height: 1.4,
+                    color: SonoraColors.text2,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                if (hasLyric)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: Text(
+                      widget.lyrics[active].text,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        height: 1.5,
+                        letterSpacing: 0.4,
+                        color: SonoraColors.primary,
+                      ),
+                    ),
+                  )
+                else if (widget.quality.isNotEmpty)
+                  Text(
+                    widget.quality,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1.6,
+                      color: SonoraColors.gold,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
-        SafeArea(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final width = box.maxWidth;
-              final height = box.maxHeight;
-              final wide = width >= 980 && height >= 560;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (!_immersive) _topBar(),
-                  Expanded(
-                    child: wide
-                        ? _wideStage(width, height)
-                        : _compactStage(width, height),
-                  ),
-                  if (!_immersive) _dock(full: width >= 1180),
-                ],
-              );
-            },
-          ),
-        ),
-        if (_immersive)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 20,
+        Positioned(
+          left: 40,
+          right: 40,
+          bottom: 22,
+          child: RepaintBoundary(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                if (widget.immersiveTransport != null)
-                  RepaintBoundary(child: widget.immersiveTransport!),
-                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Text(
+                      widget.positionText,
+                      style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: widget.progress),
+                    const SizedBox(width: 12),
+                    Text(
+                      widget.durationText,
+                      style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                widget.immersiveTransport ?? widget.compactTransport,
+                const SizedBox(height: 10),
                 const Text(
-                  "轻触封面或右上角按钮显示更多控件",
+                  "轻触封面或按 ESC 返回",
                   style: TextStyle(
-                    fontSize: 11,
-                    color: SonoraColors.text2,
+                    fontSize: 10,
+                    letterSpacing: 1.4,
+                    color: SonoraColors.text3,
                   ),
                 ),
               ],
             ),
           ),
+        ),
       ],
     );
   }
@@ -255,10 +522,10 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           const SizedBox(width: 6),
           _topIcon(
             BigScreenToggle(
-              icon: _immersive ? Icons.visibility : Icons.visibility_off,
-              tooltip: _immersive ? "退出专注模式" : "专注模式",
-              active: _immersive,
-              onTap: _toggleImmersive,
+              icon: _focus ? Icons.visibility : Icons.visibility_off,
+              tooltip: _focus ? "退出专注模式" : "专注模式",
+              active: _focus,
+              onTap: () => _setFocus(!_focus),
             ),
           ),
           const SizedBox(width: 6),
@@ -366,7 +633,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         if (!compact) const SizedBox(height: 18),
         GestureDetector(
           key: const Key("big-screen-cover"),
-          onTap: _toggleImmersive,
+          onTap: () => _setFocus(!_focus),
           child: Container(
             width: side,
             height: side,
