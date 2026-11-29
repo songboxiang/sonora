@@ -260,13 +260,13 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       animation: _pulse,
       builder: (context, child) {
         final glow = Color.lerp(
-          const Color(0x2E7CC7A6),
-          const Color(0x997CC7A6),
-          widget.playing ? _pulse.value : 0.25,
+          const Color(0x2A7CC7A6),
+          const Color(0x9A7CC7A6),
+          widget.playing ? 0.25 + _pulse.value * 0.45 : 0.2,
         )!;
         return Container(
-          width: side + 56,
-          height: side + 56,
+          width: side + 80,
+          height: side + 80,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -285,13 +285,13 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           height: side,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0x5A7CC7A6), width: 1),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0x6E7CC7A6), width: 1),
             boxShadow: const <BoxShadow>[
               BoxShadow(
-                color: Color(0x99000000),
-                blurRadius: 60,
-                offset: Offset(0, 24),
+                color: Color(0xBB000000),
+                blurRadius: 70,
+                offset: Offset(0, 26),
               ),
             ],
           ),
@@ -314,9 +314,255 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   }
 
   Widget _focusStage(double width, double height) {
-    final side =
-        (width * 0.40 < height * 0.46 ? width * 0.40 : height * 0.46)
-            .clamp(200.0, 500.0);
+    return width >= 980 && height >= 560
+        ? _focusWide(width, height)
+        : _focusCompact(width, height);
+  }
+
+  Widget _focusExit() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const Text(
+          "ESC 退出专注",
+          style: TextStyle(
+            fontSize: 10,
+            letterSpacing: 1.4,
+            color: SonoraColors.text3,
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          key: const Key("focus-exit"),
+          icon: const Icon(Icons.close, size: 18, color: SonoraColors.text2),
+          tooltip: "退出专注模式",
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          onPressed: () => _setFocus(false),
+        ),
+      ],
+    );
+  }
+
+  /// Editorial composition: artwork anchors the left, the title breaks across
+  /// its edge, and a vertical rail gives the room a distinct silhouette. This
+  /// deliberately shares no layout with the regular player stage.
+  Widget _focusWide(double width, double height) {
+    final side = (height * 0.60).clamp(280.0, 520.0);
+    final left = (width * 0.07).clamp(40.0, 120.0);
+    final top = ((height - side) / 2 - 12).clamp(44.0, 160.0);
+    final title = widget.title.isEmpty ? "未播放" : widget.title;
+    final active = widget.activeLyricIndex;
+    final hasLyric = widget.lyricsVisible &&
+        widget.lyrics.isNotEmpty &&
+        active >= 0 &&
+        active < widget.lyrics.length;
+    return Stack(
+      key: const Key("focus-stage"),
+      fit: StackFit.expand,
+      children: <Widget>[
+        Positioned(left: left, top: top, child: _focusCover(side)),
+        Positioned(
+          left: left + side * 0.52,
+          top: top + side * 0.46,
+          width: (width - left - side * 0.52 - 150).clamp(320.0, 760.0),
+          child: IgnorePointer(
+            ignoring: true,
+            child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Text(
+                "FOCUS SESSION",
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 4,
+                  color: SonoraColors.primary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 64,
+                  fontWeight: FontWeight.w800,
+                  height: 0.98,
+                  letterSpacing: -2.4,
+                  color: Colors.white,
+                  shadows: const <Shadow>[
+                    Shadow(
+                      color: Color(0xBB000000),
+                      blurRadius: 24,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                <String>[
+                  widget.artist,
+                  widget.album,
+                ].where((value) => value.trim().isNotEmpty).join("  ·  "),
+                style: const TextStyle(
+                  fontSize: 16,
+                  letterSpacing: 1,
+                  height: 1.4,
+                  color: SonoraColors.text2,
+                ),
+              ),
+              const SizedBox(height: 32),
+              if (hasLyric)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Container(
+                      width: 2,
+                      height: 58,
+                      color: SonoraColors.primary,
+                    ),
+                    const SizedBox(width: 16),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: Text(
+                        widget.lyrics[active].text,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          height: 1.5,
+                          letterSpacing: 0.4,
+                          color: SonoraColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              else if (widget.quality.isNotEmpty)
+                Text(
+                  widget.quality,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 1.8,
+                    color: SonoraColors.gold,
+                  ),
+                ),
+            ],
+          ),
+          ),
+        ),
+        Positioned(
+          left: left,
+          top: 22,
+          child: Row(
+            children: <Widget>[
+              if (widget.playing)
+                _NowPlayingPulse(animation: _pulse)
+              else
+                const SizedBox(width: 20),
+              const SizedBox(width: 12),
+              const Text(
+                "NOW FOCUSING",
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 3.2,
+                  color: SonoraColors.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned(top: 16, right: 28, child: _focusExit()),
+        Positioned(
+          right: 26,
+          top: 110,
+          bottom: 130,
+          child: IgnorePointer(
+            child: RotatedBox(
+              quarterTurns: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: const <Widget>[
+                  Text(
+                    "SONORA  /  FOCUS SESSION",
+                    style: TextStyle(
+                      fontSize: 10,
+                      letterSpacing: 5,
+                      color: SonoraColors.text3,
+                    ),
+                  ),
+                  SizedBox(width: 16),
+                  SizedBox(
+                    width: 90,
+                    height: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: Color(0x337CC7A6)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: left,
+          right: 52,
+          bottom: 28,
+          child: RepaintBoundary(
+            child: Container(
+              padding: const EdgeInsets.only(top: 14),
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: Color(0x3A7CC7A6), width: 0.8),
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Text(
+                    widget.positionText,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: SonoraColors.text2,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: widget.progress),
+                  const SizedBox(width: 12),
+                  Text(
+                    widget.durationText,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: SonoraColors.text2,
+                    ),
+                  ),
+                  const SizedBox(width: 24),
+                  widget.immersiveTransport ?? widget.compactTransport,
+                ],
+              ),
+            ),
+          ),
+        ),
+        const Positioned(
+          left: 40,
+          bottom: 8,
+          child: Text(
+            "轻触封面或按 ESC 返回",
+            style: TextStyle(
+              fontSize: 10,
+              letterSpacing: 1.4,
+              color: SonoraColors.text3,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _focusCompact(double width, double height) {
+    final side = (width * 0.58).clamp(180.0, 300.0);
     final active = widget.activeLyricIndex;
     final hasLyric = widget.lyricsVisible &&
         widget.lyrics.isNotEmpty &&
@@ -328,72 +574,47 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       children: <Widget>[
         Positioned(
           top: 12,
-          left: 28,
-          right: 28,
+          left: 20,
+          right: 20,
           child: Row(
             children: <Widget>[
-              if (widget.playing)
-                _NowPlayingPulse(animation: _pulse)
-              else
-                const SizedBox(width: 20),
-              const SizedBox(width: 12),
               const Text(
                 "FOCUS SESSION",
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 3.6,
+                  letterSpacing: 3.4,
                   color: SonoraColors.primary,
                 ),
               ),
               const Spacer(),
-              const Text(
-                "ESC 退出专注",
-                style: TextStyle(
-                  fontSize: 10,
-                  letterSpacing: 1.4,
-                  color: SonoraColors.text3,
-                ),
-              ),
-              const SizedBox(width: 10),
-              IconButton(
-                key: const Key("focus-exit"),
-                icon: const Icon(Icons.close, size: 18, color: SonoraColors.text2),
-                tooltip: "退出专注模式",
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                onPressed: () => _setFocus(false),
-              ),
+              _focusExit(),
             ],
           ),
         ),
         Align(
           alignment: Alignment.center,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(32, 58, 32, 150),
+            padding: const EdgeInsets.fromLTRB(24, 64, 24, 160),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
                 _focusCover(side),
-                const SizedBox(height: 26),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Text(
-                    widget.title.isEmpty ? "未播放" : widget.title,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: side > 360 ? 46 : 34,
-                      fontWeight: FontWeight.w700,
-                      height: 1.08,
-                      letterSpacing: -0.9,
-                      color: Colors.white,
-                    ),
+                const SizedBox(height: 22),
+                Text(
+                  widget.title.isEmpty ? "未播放" : widget.title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w800,
+                    height: 1.05,
+                    letterSpacing: -1.2,
+                    color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
                   <String>[
                     widget.artist,
@@ -401,36 +622,22 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   ].where((value) => value.trim().isNotEmpty).join("  ·  "),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     letterSpacing: 0.6,
-                    height: 1.4,
                     color: SonoraColors.text2,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 if (hasLyric)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 620),
-                    child: Text(
-                      widget.lyrics[active].text,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 19,
-                        height: 1.5,
-                        letterSpacing: 0.4,
-                        color: SonoraColors.primary,
-                      ),
-                    ),
-                  )
-                else if (widget.quality.isNotEmpty)
                   Text(
-                    widget.quality,
+                    widget.lyrics[active].text,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 11,
-                      letterSpacing: 1.6,
-                      color: SonoraColors.gold,
+                      fontSize: 18,
+                      height: 1.5,
+                      color: SonoraColors.primary,
                     ),
                   ),
               ],
@@ -438,41 +645,39 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           ),
         ),
         Positioned(
-          left: 40,
-          right: 40,
-          bottom: 22,
-          child: RepaintBoundary(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Text(
-                      widget.positionText,
-                      style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(child: widget.progress),
-                    const SizedBox(width: 12),
-                    Text(
-                      widget.durationText,
-                      style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                widget.immersiveTransport ?? widget.compactTransport,
-                const SizedBox(height: 10),
-                const Text(
-                  "轻触封面或按 ESC 返回",
-                  style: TextStyle(
-                    fontSize: 10,
-                    letterSpacing: 1.4,
-                    color: SonoraColors.text3,
+          left: 24,
+          right: 24,
+          bottom: 20,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Text(
+                    widget.positionText,
+                    style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
                   ),
+                  const SizedBox(width: 10),
+                  Expanded(child: widget.progress),
+                  const SizedBox(width: 10),
+                  Text(
+                    widget.durationText,
+                    style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              widget.immersiveTransport ?? widget.compactTransport,
+              const SizedBox(height: 8),
+              const Text(
+                "轻触封面或按 ESC 返回",
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 1.4,
+                  color: SonoraColors.text3,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],

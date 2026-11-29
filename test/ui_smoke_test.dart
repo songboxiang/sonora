@@ -1,6 +1,8 @@
 // UI 层冒烟测试：单曲库主界面 + 底部固定播放器 + 点击封面进入播放器。
 import "dart:io";
 
+import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:sonora/core/metadata_cache.dart";
 import "package:sonora/core/settings.dart";
@@ -116,6 +118,34 @@ void main() {
     }
     expect(find.byTooltip("大屏模式"), findsOneWidget);
     expect(find.text("返回曲库"), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets("大屏路由的控制值跟随主界面状态刷新", (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel("sonora/window"),
+      (call) async => null,
+    );
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip("打开播放器"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("大屏模式"));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key("big-screen-topbar")), findsOneWidget);
+    await tester.tap(find.byTooltip("展开控制"));
+    await tester.pumpAndSettle();
+    final volumeSlider = find.byWidgetPredicate(
+      (widget) => widget is Slider && widget.max == 100,
+    );
+    expect(volumeSlider, findsOneWidget);
+    expect(tester.widget<Slider>(volumeSlider).value, 100.0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeDown);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(volumeSlider).value, 95.0);
     await settle(tester);
   });
 

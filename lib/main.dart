@@ -215,6 +215,27 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   /// Shared with the fullscreen route so Escape can leave focus mode.
   final ValueNotifier<bool> _focusMode = ValueNotifier<bool>(false);
+
+  /// The big screen lives in a separate Navigator route, so a setState here
+  /// does not rebuild it. Notify that route after updates so its transport
+  /// icons and panels follow the main page.
+  final ValueNotifier<int> _playerRevision = ValueNotifier<int>(0);
+  bool _revisionScheduled = false;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _scheduleFullscreenRefresh();
+  }
+
+  void _scheduleFullscreenRefresh() {
+    if (_revisionScheduled || !mounted) return;
+    _revisionScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _revisionScheduled = false;
+      if (mounted) _playerRevision.value++;
+    });
+  }
   /// Dedicated notifier: a log line must not rebuild the whole player tree.
   final ValueNotifier<List<String>> _logs =
       ValueNotifier<List<String>>(<String>[]);
@@ -370,6 +391,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _settingsRevision.dispose();
     _focusMode.dispose();
+    _playerRevision.dispose();
     _logs.dispose();
     _lyricScroll.dispose();
     _bigScreenLyricScroll.dispose();
@@ -2865,6 +2887,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void _setFocusMode(bool enabled) {
     if (_focusMode.value == enabled) return;
     _focusMode.value = enabled;
+    _scheduleFullscreenRefresh();
     unawaited(SonoraKeyboardBridge.setEscapeSuppressed(enabled));
   }
 
@@ -3937,7 +3960,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         fullscreenDialog: true,
         builder: (_) => Scaffold(
           backgroundColor: SonoraColors.background,
-          body: _fullscreenBody(),
+          body: ValueListenableBuilder<int>(
+            valueListenable: _playerRevision,
+            builder: (context, _, __) => _fullscreenBody(),
+          ),
         ),
       ),
     );
