@@ -3449,7 +3449,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       cache: _audioCache,
       onCacheReady: () {
         if (!mounted) return;
-        setState(() => _navCacheReady = true);
+        // Switching from the HTTP stream to the local file changes the decoded
+        // duration. Adopt it here so the slider ends at the real audio end.
+        final decoded = _audio?.duration?.inSeconds ?? 0;
+        if (decoded > 0) _navDurationEpoch = _navLoadEpoch;
+        setState(() {
+          _navCacheReady = true;
+          if (decoded > 0) {
+            _status = _navStatus(
+              position: _audio?.position.inSeconds ?? _status.position,
+              duration: decoded,
+              playing: _audio?.isPlaying ?? _status.isPlaying,
+            );
+          }
+        });
       },
     );
     if (!mounted) return;
@@ -3498,6 +3511,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         song: song,
         cacheKey: _currentCacheKey,
       );
+      // setUrl/setFilePath can report a decoded duration before the stream
+      // listener has the current load epoch, leaving the slider capped by the
+      // shorter tag value. Adopt the decoded duration explicitly.
+      final decoded = _audio!.duration?.inSeconds ?? 0;
+      if (decoded > 0) {
+        _navDurationEpoch = _navLoadEpoch;
+        if (mounted) {
+          setState(() {
+            _status = _navStatus(
+              position: _audio!.position.inSeconds,
+              duration: decoded,
+              playing: _audio!.isPlaying,
+            );
+          });
+        }
+      }
       await _audio!.setVolume(_volume / 100.0);
       unawaited(_prefetchUpcoming());
     } catch (e) {
@@ -3634,9 +3663,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       );
       if (a.usingLocalFile) {
         await a.seek(Duration(seconds: seconds));
+        final decodedNow = a.duration?.inSeconds ?? 0;
+        if (decodedNow > 0) _navDurationEpoch = _navLoadEpoch;
         _log(
           "Navidrome seek(本地) 目标 ${seconds}s，引擎实际 "
-          "${a.position.inSeconds}s / ${a.duration?.inSeconds ?? -1}s",
+          "${a.position.inSeconds}s / ${a.duration?.inSeconds ?? -1}s，"
+          "滑条上限 ${_status.duration}s",
         );
         if (mounted) {
           setState(() {
@@ -4573,8 +4605,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _queuePanelOpen = true;
       _showFavoritesOnly = false;
     });
-    await _playSongList(songs);
-    _log("已从自建歌单播放队列：${picked.name}（${songs.length} 首）");
+    // Selecting/switching a playlist only fills the queue. Playback starts
+    // when the user actually taps a track.
+    if (mounted) {
+      setState(() => _songs = List<SongInfo>.from(songs));
+    }
+    _log("已将自建歌单载入队列：${picked.name}（${songs.length} 首），点曲目开始播放");
   }
 
   Future<void> _showPlaylistPicker(
