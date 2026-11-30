@@ -2850,16 +2850,25 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     required bool playing,
   }) {
     final song = _currentSong;
+    // Prefer the server's metadata duration: it is stable across a track
+    // switch, while just_audio.duration can briefly report the previous
+    // song or an estimate for a streaming FLAC. Fall back to the decoded
+    // duration only when the server did not provide one.
+    final songDuration = song?.duration ?? 0;
+    final total = songDuration > 0
+        ? songDuration
+        : (duration ?? 0);
     return PlaybackStatus(
       mode: playing ? "play" : "pause",
       title: song?.title ?? "",
       artist: song?.artist ?? "",
       album: song?.album ?? "",
-      duration: duration ?? song?.duration ?? 0,
+      duration: total,
       position: position,
       volume: _volume,
       artworkUrl: song?.coverUrl ?? "",
       coverId: song?.coverId ?? "",
+      trackId: song?.id ?? "",
     );
   }
 
@@ -3965,6 +3974,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       child: ListTile(
         dense: true,
         selected: active,
+        selectedTileColor: const Color(0x26E3A45A),
         leading: leading,
         title: Text(song.title),
         subtitle: subtitle ?? Text(song.artist.isEmpty ? "未知艺人" : song.artist),
@@ -4487,6 +4497,106 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  /// The queue/favorites panel body shared by the mini-player popover and
+  /// the immersive player page. Keeps tabs, playlist dropdown, play-all and
+  /// the current-track marker in one place so both surfaces stay in sync.
+  Widget _queuePanelBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            TextButton(
+              onPressed: () => setState(() => _queuePanelTab = "queue"),
+              child: Text(
+                "播放队列 ${_songs.length}",
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _queuePanelTab == "queue"
+                      ? SonoraColors.primary
+                      : SonoraColors.text3,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _queuePanelTab = "favorites"),
+              child: Text(
+                "我的收藏 ${_visibleFavorites.length}",
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _queuePanelTab == "favorites"
+                      ? SonoraColors.primary
+                      : SonoraColors.text3,
+                ),
+              ),
+            ),
+            GestureDetector(
+              onTapDown: (d) => unawaited(_playQueuePlaylistMenu(d)),
+              child: Tooltip(
+                message: "从自建歌单播放",
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: const <Widget>[
+                      Icon(
+                        Icons.playlist_play,
+                        size: 15,
+                        color: SonoraColors.primary,
+                      ),
+                      Icon(
+                        Icons.arrow_drop_down,
+                        size: 14,
+                        color: SonoraColors.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Spacer(),
+          ],
+        ),
+        const Divider(color: SonoraColors.line, height: 1),
+        const SizedBox(height: 4),
+        Expanded(
+          child: Column(
+            children: <Widget>[
+              if (_queuePanelTab == "favorites")
+                Row(
+                  children: <Widget>[
+                    Text(
+                      "收藏曲目 ${_visibleFavorites.length}",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: SonoraColors.text3,
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: _visibleFavorites.isEmpty
+                          ? null
+                          : () => unawaited(_playAllFavorites()),
+                      icon: const Icon(Icons.play_arrow, size: 14),
+                      label: const Text("播放全部", style: TextStyle(fontSize: 11)),
+                    ),
+                  ],
+                ),
+              Expanded(
+                child: _queuePanelTab == "queue"
+                    ? _songListPanel(_songs)
+                    : _songListPanel(
+                        _visibleFavorites,
+                        onTap: _playFavoritesFrom,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _queuePanel() {
     return SonoraGlassPanel(
       padding: const EdgeInsets.all(10),
@@ -4494,104 +4604,19 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       child: SizedBox(
         width: 340,
         height: 280,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                TextButton(
-                  onPressed: () => setState(() => _queuePanelTab = "queue"),
-                  child: Text(
-                    "播放队列 ${_songs.length}",
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: _queuePanelTab == "queue"
-                          ? SonoraColors.primary
-                          : SonoraColors.text3,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _queuePanelTab = "favorites"),
-                  child: Text(
-                    "我的收藏 ${_visibleFavorites.length}",
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: _queuePanelTab == "favorites"
-                          ? SonoraColors.primary
-                          : SonoraColors.text3,
-                    ),
-                  ),
-                ),
-                GestureDetector(
-                  onTapDown: (d) => unawaited(_playQueuePlaylistMenu(d)),
-                  child: Tooltip(
-                    message: "从自建歌单播放",
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const <Widget>[
-                          Icon(
-                            Icons.playlist_play,
-                            size: 15,
-                            color: SonoraColors.primary,
-                          ),
-                          Icon(
-                            Icons.arrow_drop_down,
-                            size: 14,
-                            color: SonoraColors.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 16),
-                  tooltip: "关闭列表",
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints.tightFor(width: 26, height: 26),
-                  onPressed: () => setState(() => _queuePanelOpen = false),
-                ),
-              ],
-            ),
-            const Divider(color: SonoraColors.line, height: 1),
-            const SizedBox(height: 4),
-            Expanded(
-              child: Column(
-                children: <Widget>[
-                  if (_queuePanelTab == "favorites")
-                    Row(
-                      children: <Widget>[
-                        Text(
-                          "收藏曲目 ${_visibleFavorites.length}",
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: SonoraColors.text3,
-                          ),
-                        ),
-                        const Spacer(),
-                        TextButton.icon(
-                          onPressed: _visibleFavorites.isEmpty
-                              ? null
-                              : () => unawaited(_playAllFavorites()),
-                          icon: const Icon(Icons.play_arrow, size: 14),
-                          label: const Text("播放全部", style: TextStyle(fontSize: 11)),
-                        ),
-                      ],
-                    ),
-                  Expanded(
-                    child: _queuePanelTab == "queue"
-                        ? _songListPanel(_songs)
-                        : _songListPanel(
-                            _visibleFavorites,
-                            onTap: _playFavoritesFrom,
-                          ),
-                  ),
-                ],
+            Positioned.fill(child: _queuePanelBody()),
+            Positioned(
+              right: 0,
+              top: 0,
+              child: IconButton(
+                icon: const Icon(Icons.close, size: 16),
+                tooltip: "关闭列表",
+                padding: EdgeInsets.zero,
+                constraints:
+                    const BoxConstraints.tightFor(width: 26, height: 26),
+                onPressed: () => setState(() => _queuePanelOpen = false),
               ),
             ),
           ],
@@ -5081,7 +5106,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
     if (_showArtistInfo) panels.add(_panelShell("歌手信息", _artistPanelBody()));
     if (_showAlbumInfo) panels.add(_panelShell("专辑信息", _albumPanelBody()));
-    if (_showQueue) panels.add(_panelShell("播放列表", _songListPanel(_songs)));
+    if (_showQueue) panels.add(_panelShell("播放队列", _queuePanelBody()));
     if (panels.isEmpty) {
       return const Center(
         child: Text(
@@ -5123,9 +5148,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           if (i > 0) children.add(const SizedBox(width: gap));
           children.add(SizedBox(width: width, child: panels[i]));
         }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
+        // Keep a readable minimum width per panel; scroll horizontally when
+        // too many panels are open instead of squeezing them into an overflow.
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
         );
       },
     );

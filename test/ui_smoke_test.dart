@@ -280,6 +280,21 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
         .writeAsStringSync(jsonEncode(settings.toJson()));
   }
 
+  testWidgets("播放器页面播放队列面板带完整队列功能", (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip("打开播放器"));
+    await tester.pumpAndSettle();
+    // The immersive player queue panel must be the full shared body, not a
+    // bare song list: same tabs, playlist dropdown and play-all as the mini
+    // player popover.
+    await tester.tap(find.byTooltip("播放列表"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("播放队列 0"), findsWidgets);
+    expect(find.textContaining("我的收藏 0"), findsWidgets);
+    expect(find.byTooltip("从自建歌单播放"), findsWidgets);
+    await settle(tester);
+  });
+
   testWidgets("我的收藏数量只统计当前 LMS 收藏", (tester) async {
     seedFavoriteSettings("lms", "alpha");
     await pumpApp(tester);
