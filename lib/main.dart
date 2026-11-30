@@ -18,6 +18,8 @@ import "core/pinyin.dart";
 import "core/metadata_cache.dart";
 import "core/scraper.dart";
 import "lms/protocol.dart";
+import "lms/sync.dart";
+import "audio/diagnostics.dart";
 import "navidrome/audio.dart";
 import "navidrome/cache.dart";
 import "navidrome/playback.dart";
@@ -210,6 +212,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   CoreRunner? _runner;
   Timer? _timer;
   String? _playerId;
+  /// LMS multi-room sync state.
+  List<PlayerInfo> _onlinePlayers = <PlayerInfo>[];
+  List<SyncGroup> _syncGroups = <SyncGroup>[];
+  Set<String> _mySyncPeers = <String>{};
+  bool _syncBusy = false;
+  final ValueNotifier<int> _syncRevision = ValueNotifier<int>(0);
+  /// Latest generated audio-path diagnostic.
+  AudioDiagnostic? _audioDiagnostic;
   bool _busy = false;
   String _lmsVersion = "-";
   int _playerCount = -1;
@@ -3294,6 +3304,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         (_) => unawaited(_refreshStatus()),
       );
       await _refreshStatus();
+      unawaited(_refreshSyncState());
     } catch (e) {
       if (mounted) setState(() => _coreStatus = "失败");
       _log("核心启动失败 ${e.toString().split('\n').first}");
@@ -3801,6 +3812,101 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
     if (!mounted || cid.isEmpty || _status.trackId != trackId) return;
     setState(() => _status = _status.copyWith(coverId: cid));
+  }
+
+  /// Refresh online players and sync-group membership for the current player.
+  Future<void> _refreshSyncState() async {
+    final target = _target;
+    final myId = _playerId;
+    if (target == null || myId == null || myId.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _onlinePlayers = <PlayerInfo>[];
+          _syncGroups = <SyncGroup>[];
+          _mySyncPeers = <String>{};
+        });
+      }
+      return;
+    }
+    final players = await fetchLmsPlayers(target, onError: (m) => _log("同步播放器 $m"));
+    final groups = await fetchLmsSyncGroups(target, onError: (m) => _log("同步组 $m"));
+    if (!mounted) return;
+    setState(() {
+      _onlinePlayers = players;
+      _syncGroups = groups;
+      _mySyncPeers = syncPeers(groups, myId).toSet();
+    });
+    _syncRevision.value++;
+  }
+
+  /// Add or remove one player from my sync group.
+  Future<void> _toggleSyncPeer(PlayerInfo peer) async {
+    final target = _target;
+    final myId = _playerId;
+    if (target == null || myId == null || myId.isEmpty || _syncBusy) return;
+    if (peer.id == myId) return;
+    setState(() => _syncBusy = true);
+    try {
+      final already = _mySyncPeers.contains(peer.id);
+      final ok = already
+          ? await lmsSyncRemove(target, peer.id, onError: (m) => _log("取消同步 $m"))
+          : await lmsSyncAdd(target, myId, peer.id, onError: (m) => _log("加入同步 $m"));
+      _log("${already ? "取消同步" : "加入同步"} ${peer.name}：${ok ? "成功" : "失败"}");
+      await _refreshSyncState();
+    } finally {
+      if (mounted) setState(() => _syncBusy = false);
+    }
+  }
+
+  /// Remove every peer from my sync group (one click, stop multi-room).
+  Future<void> _unsyncAllPeers() async {
+    final target = _target;
+    if (target == null || _syncBusy || _mySyncPeers.isEmpty) return;
+    setState(() => _syncBusy = true);
+    try {
+      for (final id in _mySyncPeers.toList()) {
+        await lmsSyncRemove(target, id, onError: (m) => _log("取消同步 $m"));
+      }
+      _log("已解散同步组（${_mySyncPeers.length} 个播放器）");
+      await _refreshSyncState();
+    } finally {
+      if (mounted) setState(() => _syncBusy = false);
+    }
+  }
+
+  /// Generate (but do not yet export) a bit-perfect audit from live state.
+  void _runAudioDiagnostic() {
+    final diag = buildAudioDiagnostic(
+      params: _coreParams,
+      audio: _audioInfo ?? const AudioInfo(),
+      coreLogs: _logs.value.where(
+        (l) => l.contains("[core:out]") || l.contains("[core:err]"),
+      ).toList(),
+      playerName: _coreParams.playerName,
+      isLms: _source != "navidrome",
+    );
+    setState(() => _audioDiagnostic = diag);
+    // The diagnostic screen is a separate route listening on this notifier;
+    // a plain setState here would not rebuild it.
+    _settingsRevision.value++;
+    _log("音频诊断完成：可信度 ${diag.score}/100");
+  }
+
+  /// Write the diagnostic report to a file the user can hand to a DAW/FFT tool.
+  Future<void> _exportAudioDiagnostic() async {
+    final diag = _audioDiagnostic;
+    if (diag == null) return;
+    try {
+      final base = Platform.environment["HOME"] ?? ".";
+      final dir = Directory("$base/Library/Application Support/Sonora/Diagnostics");
+      if (!dir.existsSync()) await dir.create(recursive: true);
+      final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r"[:.]"), "-");
+      final file = File("${dir.path}/sonora-audio-$stamp.txt");
+      await file.writeAsString(diag.reportText);
+      _log("诊断报告已导出：${file.path}");
+    } catch (e) {
+      _log("诊断报告导出失败 ${e.toString().split("\n").first}");
+    }
   }
 
   Future<void> _refreshStatus() async {
@@ -6081,6 +6187,97 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  /// Multi-room synchronized playback controls (LMS sync groups).
+  Widget _multiroomSyncWidget() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _syncRevision,
+      builder: (context, revision, _) {
+        final isLms = _activeLibrary == "lms";
+        final others = _onlinePlayers.where((p) => p.id != _playerId).toList();
+        return SonoraGlassPanel(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    const Icon(Icons.speaker_group_outlined,
+                        size: 18, color: SonoraColors.primary),
+                    const SizedBox(width: 8),
+                    Text("多房间同步播放", style: SonoraType.displayOf(15)),
+                    if (_syncGroups.isNotEmpty)
+                      Text("${_syncGroups.length} 组",
+                          style: const TextStyle(fontSize: 11, color: SonoraColors.text3)),
+                    const Spacer(),
+                    OutlinedButton.icon(
+                      onPressed: (_busy || _syncBusy || !isLms)
+                          ? null
+                          : () => unawaited(_refreshSyncState()),
+                      icon: const Icon(Icons.refresh, size: 14),
+                      label: const Text("刷新"),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  !isLms
+                      ? "同步播放仅适用于 LMS 模式。请先切到 LMS 曲库并连接。"
+                      : (_playerId == null
+                          ? "尚未连接 LMS 播放器，连接后即可选择同步。"
+                          : "勾选其它播放器加入同步组，主播放器播放时全组同步出声。"),
+                  style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+                ),
+                if (isLms && _playerId != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  if (others.isEmpty)
+                    const Text("没有检测到其它在线播放器。",
+                        style: TextStyle(fontSize: 12, color: SonoraColors.text2)),
+                  ...others.map((peer) {
+                    final synced = _mySyncPeers.contains(peer.id);
+                    return CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: synced,
+                      onChanged: _syncBusy
+                          ? null
+                          : (_) => unawaited(_toggleSyncPeer(peer)),
+                      title: Text(peer.name,
+                          style: const TextStyle(fontSize: 13)),
+                      subtitle: Text(
+                        synced ? "已同步" : (peer.connected ? "在线" : "离线"),
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: synced
+                                ? SonoraColors.primary
+                                : SonoraColors.text3),
+                      ),
+                      secondary: Icon(
+                        synced ? Icons.link : Icons.link_off,
+                        size: 18,
+                        color: synced ? SonoraColors.primary : SonoraColors.text3,
+                      ),
+                    );
+                  }),
+                  if (_mySyncPeers.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _syncBusy ? null : () => unawaited(_unsyncAllPeers()),
+                        icon: const Icon(Icons.link_off, size: 15),
+                        label: const Text("解散同步组"),
+                      ),
+                    ),
+                  if (_syncBusy) const LinearProgressIndicator(minHeight: 2),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _statusRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -6110,6 +6307,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         "播放器数量",
         _playerCount < 0 ? "-" : "$_playerCount",
       ),
+      const SizedBox(height: 6),
+      _multiroomSyncWidget(),
       _statusRow("核心状态", _coreStatus),
       _statusRow("OpenSubsonic 状态", _navStatusText),
       _statusRow(
@@ -6451,6 +6650,133 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  Widget _audioDiagnosticScreen() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _settingsRevision,
+      builder: (context, revision, _) => Scaffold(
+        appBar: AppBar(
+          leading: sonoraBackLeading(),
+          title: Text("音频链路诊断", style: SonoraType.displayOf(17)),
+          actions: <Widget>[
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: "重新诊断",
+              onPressed: _runAudioDiagnostic,
+            ),
+          ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    "USB DAC 原始数据流验证",
+                    style: SonoraType.displayOf(20),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    "诊断依据：squeezelite 的 -a <延迟>:0 禁止 macOS 重采样，"
+                    "-o 指定 USB DAC 绕过系统混音，并比对核心日志里锁定的采样率与曲目原始采样率。",
+                    style: TextStyle(fontSize: 12, color: SonoraColors.text2, height: 1.6),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      ElevatedButton.icon(
+                        onPressed: _runAudioDiagnostic,
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text("运行诊断"),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: _audioDiagnostic == null ? null : _exportAudioDiagnostic,
+                        icon: const Icon(Icons.save_alt_outlined),
+                        label: const Text("导出报告"),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (_audioDiagnostic == null)
+                    const Text("点击「运行诊断」开始。",
+                        style: TextStyle(fontSize: 13, color: SonoraColors.text3))
+                  else ...<Widget>[
+                    SonoraGlassPanel(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(_audioDiagnostic!.verdict,
+                                style: SonoraType.displayOf(16).copyWith(
+                                    color: _audioDiagnostic!.score >= 85
+                                        ? SonoraColors.primary
+                                        : SonoraColors.gold)),
+                            const SizedBox(height: 4),
+                            Text("可信度 ${_audioDiagnostic!.score} / 100",
+                                style: const TextStyle(
+                                    fontSize: 12, color: SonoraColors.text2)),
+                            const SizedBox(height: 10),
+                            LinearProgressIndicator(
+                              value: _audioDiagnostic!.score / 100,
+                              minHeight: 4,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ..._audioDiagnostic!.checks.map((c) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Icon(
+                                c.ok ? Icons.check_circle : Icons.warning_amber_rounded,
+                                size: 18,
+                                color: c.ok ? SonoraColors.primary : SonoraColors.gold,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text("${c.label} · ${c.mark}",
+                                        style: const TextStyle(
+                                            fontSize: 13, fontWeight: FontWeight.bold)),
+                                    const SizedBox(height: 2),
+                                    Text(c.detail,
+                                        style: const TextStyle(
+                                            fontSize: 12, color: SonoraColors.text2, height: 1.5)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      color: SonoraColors.surface2,
+                      child: SelectableText(
+                        _audioDiagnostic!.reportText,
+                        style: const TextStyle(
+                            fontSize: 11, fontFamily: "monospace", height: 1.5),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   List<Widget> _aboutWidgets() {
     final aboutText = TextStyle(
       fontSize: 12,
@@ -6488,6 +6814,23 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       Text(
         "感谢 LMS、Navidrome、squeezelite 与 Flutter 开源社区。",
         style: aboutText,
+      ),
+      const Divider(height: 28),
+      Text("音频链路诊断", style: SonoraType.displayOf(15)),
+      const SizedBox(height: 6),
+      Text(
+        "验证送到 USB DAC 的数据是否为绕过 macOS 重采样的原始格式（bit-perfect）。",
+        style: aboutText,
+      ),
+      const SizedBox(height: 8),
+      Builder(
+        builder: (ctx) => ElevatedButton.icon(
+          onPressed: () => Navigator.of(ctx).push(
+            MaterialPageRoute<void>(builder: (_) => _audioDiagnosticScreen()),
+          ),
+          icon: const Icon(Icons.graphic_eq_outlined),
+          label: const Text("打开音频诊断"),
+        ),
       ),
       const Divider(height: 28),
       Text("升级与更新", style: SonoraType.displayOf(15)),

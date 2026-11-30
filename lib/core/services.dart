@@ -3,6 +3,7 @@ import "dart:io";
 
 import "models.dart";
 import "../lms/protocol.dart";
+import "../lms/sync.dart";
 import "../navidrome/subsonic.dart";
 
 /// Shared transport layer for both the CLI probe and the GUI.
@@ -285,6 +286,67 @@ Future<void> sendLmsCommand(
     onError: onError,
   );
 }
+
+/// All sync groups currently configured on the LMS server.
+Future<List<SyncGroup>> fetchLmsSyncGroups(
+  LmsTarget target, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(
+    target,
+    lmsSyncGroupsParams,
+    quiet: onError == null,
+    onError: onError,
+  );
+  if (root == null) return const <SyncGroup>[];
+  return parseSyncGroups(root);
+}
+
+/// Players synced with [playerId], empty when not in a group.
+Future<List<String>> fetchLmsSyncPeers(
+  LmsTarget target,
+  String playerId, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(
+    target,
+    lmsSyncQueryParams(playerId),
+    quiet: onError == null,
+    onError: onError,
+  );
+  if (root == null) return const <String>[];
+  return parseSyncQuery(root);
+}
+
+/// Add slaveId into masterId sync group.
+Future<bool> lmsSyncAdd(
+  LmsTarget target,
+  String masterId,
+  String slaveId, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(
+    target,
+    lmsSyncAddParams(masterId, slaveId),
+    onError: onError,
+  );
+  return root != null;
+}
+
+/// Remove playerId from its sync group.
+Future<bool> lmsSyncRemove(
+  LmsTarget target,
+  String playerId, {
+  void Function(String)? onError,
+}) async {
+  final root = await lmsRpc(
+    target,
+    lmsSyncRemoveParams(playerId),
+    onError: onError,
+  );
+  return root != null;
+}
+
 
 class NavidromeTarget {
   NavidromeTarget({required this.host, required this.auth});

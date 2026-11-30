@@ -374,4 +374,32 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     expect(find.text("我的收藏 1"), findsWidgets);
     await settle(tester);
   });
+
+  testWidgets("服务器页提供多房间同步播放区块", (tester) async {
+    await pumpApp(tester);
+    await openSettingsViaMenu(tester, "服务器");
+    expect(find.text("多房间同步播放"), findsOneWidget);
+    expect(find.textContaining("刷新"), findsWidgets);
+    expect(find.textContaining("尚未连接 LMS 播放器"), findsWidgets);
+    await settle(tester);
+  });
+
+  testWidgets("关于页可打开音频链路诊断", (tester) async {
+    await pumpApp(tester);
+    await openSettingsViaMenu(tester, "关于 · 检查更新");
+    expect(find.text("音频链路诊断"), findsOneWidget);
+    expect(find.text("打开音频诊断"), findsOneWidget);
+    await tester.ensureVisible(find.text("打开音频诊断"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("打开音频诊断"));
+    await tester.pumpAndSettle();
+    expect(find.text("USB DAC 原始数据流验证"), findsOneWidget);
+    expect(find.text("运行诊断"), findsOneWidget);
+    expect(find.text("导出报告"), findsOneWidget);
+    await tester.ensureVisible(find.text("运行诊断"));
+    await tester.tap(find.text("运行诊断"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("可信度"), findsWidgets);
+    await settle(tester);
+  });
 }
