@@ -77,6 +77,13 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget);
     }
+    await tester.tap(find.text("关于").last);
+    await tester.pumpAndSettle();
+    expect(find.text("版本："), findsOneWidget);
+    expect(find.text("构建："), findsOneWidget);
+    expect(find.text("版权"), findsOneWidget);
+    expect(find.text("致谢"), findsOneWidget);
+    expect(find.textContaining("© 2026 Sonora"), findsOneWidget);
     await settle(tester);
   });
 
@@ -200,6 +207,21 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await tester.pumpAndSettle();
     expect(find.text("收藏曲目 0"), findsOneWidget);
     expect(find.text("播放全部"), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets("队列面板提供自建歌单下拉入口", (tester) async {
+    await pumpApp(tester);
+    final queueButtons = find.byTooltip("播放队列");
+    expect(queueButtons, findsWidgets);
+    await tester.tap(queueButtons.first);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip("从自建歌单播放"), findsOneWidget);
+    await tester.tap(find.byTooltip("从自建歌单播放"));
+    await tester.pumpAndSettle();
+    // No server is configured in the widget test, so the menu reports the
+    // empty state instead of building playlist entries.
+    expect(find.text("当前服务器没有自建歌单"), findsOneWidget);
     await settle(tester);
   });
 

@@ -332,6 +332,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       unawaited(_scanOutputDevices());
     });
     WidgetsBinding.instance.addObserver(this);
+    _appCurrent = _readAppVersion();
     final autoLmsPlay = Platform.environment["SONORA_LMS_VERIFY"] == "1";
     final autoConnect = Platform.environment["SONORA_AUTO_CONNECT"] == "1";
     final autoPlay = Platform.environment["SONORA_AUTO_PLAY"] == "1";
@@ -3654,6 +3655,112 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _log("已播放歌单 ${songs.length} 首");
   }
 
+  /// Queue-panel dropdown: pick one of the saved playlists on the active
+  /// server and replace the current queue with its tracks.
+  Future<void> _playQueuePlaylistMenu(TapDownDetails details) async {
+    final isLms = _activeLibrary == "lms";
+    final lmsTarget = _target;
+    final navTarget = _navidromeTarget();
+    final playlists = isLms
+        ? (lmsTarget == null
+            ? const <PlaylistInfo>[]
+            : await fetchLmsPlaylists(lmsTarget, onError: _log))
+        : (navTarget == null
+            ? const <PlaylistInfo>[]
+            : await fetchNavidromePlaylists(navTarget, onError: _log));
+    if (!mounted) return;
+    if (playlists.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("当前服务器没有自建歌单"),
+          duration: Duration(milliseconds: 1600),
+        ),
+      );
+      return;
+    }
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromSize(
+        Rect.fromLTWH(details.globalPosition.dx, details.globalPosition.dy, 0, 0),
+        MediaQuery.of(context).size,
+      ),
+      color: SonoraColors.surface,
+      items: <PopupMenuEntry<String>>[
+        ...playlists.map(
+          (pl) => PopupMenuItem<String>(
+            value: pl.id,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.playlist_play,
+                    size: 16,
+                    color: SonoraColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      pl.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: SonoraColors.text),
+                    ),
+                  ),
+                  if (pl.songCount > 0)
+                    Text(
+                      "${pl.songCount}",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: SonoraColors.text3,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (choice == null || !mounted) return;
+    PlaylistInfo? picked;
+    for (final pl in playlists) {
+      if (pl.id == choice) picked = pl;
+    }
+    if (picked == null) return;
+    final entries = isLms
+        ? (lmsTarget == null
+            ? const <PlaylistEntry>[]
+            : await fetchLmsPlaylistTracks(lmsTarget, picked.id, onError: _log))
+        : (navTarget == null
+            ? const <PlaylistEntry>[]
+            : await fetchNavidromePlaylistTracks(
+                navTarget,
+                picked.id,
+                onError: _log,
+              ));
+    if (!mounted) return;
+    final songs = entries
+        .map((e) => e.song)
+        .where((s) => s.id.isNotEmpty)
+        .toList(growable: false);
+    if (songs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("歌单「${picked.name}」没有可播放的曲目"),
+          duration: const Duration(milliseconds: 1600),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _queuePanelTab = "queue";
+      _queuePanelOpen = true;
+      _showFavoritesOnly = false;
+    });
+    await _playSongList(songs);
+    _log("已从自建歌单播放队列：${picked.name}（${songs.length} 首）");
+  }
+
   Future<void> _showPlaylistPicker(
     SongInfo song,
     TapDownDetails details,
@@ -4283,6 +4390,30 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                       color: _queuePanelTab == "favorites"
                           ? SonoraColors.primary
                           : SonoraColors.text3,
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onTapDown: (d) => unawaited(_playQueuePlaylistMenu(d)),
+                  child: Tooltip(
+                    message: "从自建歌单播放",
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: const <Widget>[
+                          Icon(
+                            Icons.playlist_play,
+                            size: 15,
+                            color: SonoraColors.primary,
+                          ),
+                          Icon(
+                            Icons.arrow_drop_down,
+                            size: 14,
+                            color: SonoraColors.primary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -5102,7 +5233,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _settingsScreenBody() {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         key: _settingsScaffoldKey,
         appBar: AppBar(
@@ -5114,6 +5245,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             tabs: <Widget>[
               Tab(text: "服务器"),
               Tab(text: "升级"),
+              Tab(text: "关于"),
             ],
           ),
           actions: <Widget>[
@@ -5139,6 +5271,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: _upgradeWidgets(),
+              ),
+            ),
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _aboutWidgets(),
               ),
             ),
           ],
@@ -5269,6 +5408,75 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       metadataCache.clear();
       _log("曲库元数据缓存已清理");
     }
+  }
+
+  String _readBuildNumber() {
+    final exe = Platform.resolvedExecutable;
+    final m = RegExp(r"(.*\.app)/Contents/MacOS/[^/]+$").firstMatch(exe);
+    if (m != null) {
+      try {
+        final plist = File(
+          "${m.group(1)}/Contents/Info.plist",
+        ).readAsStringSync();
+        final v = RegExp(
+          r"<key>CFBundleVersion</key>\s*<string>([^<]+)</string>",
+        ).firstMatch(plist)?.group(1);
+        if (v != null && v.isNotEmpty) return v;
+      } catch (_) {}
+    }
+    return "未知";
+  }
+
+  List<Widget> _aboutWidgets() {
+    final aboutText = TextStyle(
+      fontSize: 12,
+      height: 1.65,
+      color: SonoraColors.text2,
+    );
+    final content = <Widget>[
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Text("SONORA", style: SonoraType.wordmark),
+      ),
+      Text("听音室里的音乐播放器", style: SonoraType.displayOf(20)),
+      const SizedBox(height: 4),
+      Text(
+        "一个专注于本地曲库与网络音乐服务器的桌面播放终端。",
+        style: aboutText,
+      ),
+      const Divider(height: 28),
+      _statusRow("版本", _appCurrent),
+      _statusRow("构建", _readBuildNumber()),
+      _statusRow("平台", "macOS · Flutter"),
+      _statusRow("音乐服务器", "LMS / Navidrome（Subsonic）"),
+      _statusRow("项目主页", "github.com/songboxiang/sonora"),
+      const Divider(height: 28),
+      Text("版权", style: SonoraType.displayOf(15)),
+      const SizedBox(height: 6),
+      Text("© 2026 Sonora. 保留所有权利。", style: aboutText),
+      Text(
+        "本软件按“原样”提供，不提供任何明示或暗示的保证。",
+        style: aboutText,
+      ),
+      const SizedBox(height: 18),
+      Text("致谢", style: SonoraType.displayOf(15)),
+      const SizedBox(height: 6),
+      Text(
+        "感谢 LMS、Navidrome、squeezelite 与 Flutter 开源社区。",
+        style: aboutText,
+      ),
+    ];
+    return <Widget>[
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 660),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: content,
+          ),
+        ),
+      ),
+    ];
   }
 
   List<Widget> _upgradeWidgets() {
