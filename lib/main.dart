@@ -3064,6 +3064,29 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (_source == "navidrome") {
       final a = _audio;
       if (a == null) return;
+      // A local copy gives AVPlayer the full file and an accurate seektable.
+      // Wait for it, then seek there instead of on the HTTP stream.
+      await a.ensureLocalReady().timeout(
+        const Duration(seconds: 25),
+        onTimeout: () {},
+      );
+      if (a.usingLocalFile) {
+        await a.seek(Duration(seconds: seconds));
+        _log(
+          "Navidrome seek(本地) 目标 ${seconds}s，引擎实际 "
+          "${a.position.inSeconds}s / ${a.duration?.inSeconds ?? -1}s",
+        );
+        if (mounted) {
+          setState(() {
+            _status = _navStatus(
+              position: a.position.inSeconds,
+              duration: a.duration?.inSeconds,
+              playing: a.isPlaying,
+            );
+          });
+        }
+        return;
+      }
       final target = _navidromeTarget();
       final song = _currentSong;
       if (target == null || song == null) {

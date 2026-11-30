@@ -1,3 +1,6 @@
+import "dart:async";
+import "dart:io";
+
 import "package:just_audio/just_audio.dart";
 
 import "../core/models.dart";
@@ -13,6 +16,19 @@ class NavidromeAudio {
 
   final void Function(String)? onLog;
   final AudioPlayer _player = AudioPlayer();
+
+  /// A full local copy of the current track. AVPlayer can seek a local FLAC
+  /// precisely, but seeking an already playing HTTP stream often reports the
+  /// requested time while decoding from an earlier seek point.
+  File? _localFile;
+  String? _downloadId;
+  Completer<void>? _localReady;
+  bool _usingLocal = false;
+
+  bool get usingLocalFile => _usingLocal;
+
+  /// Completes once the local copy is ready (or caching has failed).
+  Future<void> ensureLocalReady() => _localReady?.future ?? Future<void>.value();
 
   /// Builds an authenticated /rest/stream URL.
   ///
@@ -42,6 +58,11 @@ class NavidromeAudio {
   }) async {
     final url = streamUrl(host: host, auth: auth, songId: song.id);
     _log("stream ${url.replaceFirst(RegExp(r"t=[^&]+"), "t=<hidden>")}");
+    final id = song.id;
+    _downloadId = id;
+    _usingLocal = false;
+    final ready = Completer<void>();
+    _localReady = ready;
     final d = await _player.setUrl(url, initialPosition: initialPosition);
     _log("loaded ${song.title} duration=${d?.inSeconds ?? -1}s");
     // On headless VMs AVAudioSession may never report a device; do not let
@@ -51,17 +72,91 @@ class NavidromeAudio {
           onTimeout: () {},
         );
     _log("play requested");
+    unawaited(
+      _cacheLocally(url: url, id: id, ready: ready),
+    );
+  }
+
+  /// Download the whole track into the sandbox temp directory and switch the
+  /// player to that file. Old copies are removed on every switch/dispose.
+  Future<void> _cacheLocally({
+    required String url,
+    required String id,
+    required Completer<void> ready,
+  }) async {
+    final client = HttpClient();
+    File? cached;
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      final res = await req.close();
+      if (res.statusCode != 200) {
+        throw HttpException("stream returned ${res.statusCode}");
+      }
+      final mime = res.headers.contentType?.mimeType ?? "";
+      final ext = mime.contains("flac")
+          ? ".flac"
+          : mime.contains("mpeg")
+              ? ".mp3"
+              : mime.contains("mp4")
+                  ? ".m4a"
+                  : ".audio";
+      final safe = id.replaceAll(RegExp(r"[^A-Za-z0-9_-]"), "_");
+      final path =
+          "${Directory.systemTemp.path}/sonora_${safe}_${DateTime.now().microsecondsSinceEpoch}$ext";
+      final file = File(path);
+      final sink = file.openWrite();
+      await res.pipe(sink);
+      await sink.close();
+      cached = file;
+
+      // A newer track started while this one was downloading.
+      if (_downloadId != id) {
+        await _discard(file);
+        return;
+      }
+
+      final pos = _player.position;
+      final wasPlaying = _player.playing;
+      await _player.setFilePath(path);
+      if (pos > Duration.zero) await _player.seek(pos);
+      if (wasPlaying) await _player.play();
+      final old = _localFile;
+      _localFile = file;
+      _usingLocal = true;
+      if (old != null && old.path != path) await _discard(old);
+      _log("本地缓存就绪：拖动进度条将使用本地文件定位");
+    } catch (e) {
+      _log("本地缓存失败：${e.toString().split("\n").first}");
+      if (cached != null) await _discard(cached);
+    } finally {
+      client.close(force: true);
+      if (!ready.isCompleted) ready.complete();
+    }
+  }
+
+  Future<void> _discard(File file) async {
+    try {
+      if (file.existsSync()) await file.delete();
+    } catch (_) {}
   }
 
   Future<void> resume() => _player.play();
   Future<void> pause() => _player.pause();
   Future<void> seek(Duration position) => _player.seek(position);
-  Future<void> setVolume(double volume) => _player.setVolume(volume.clamp(0.0, 1.0));
+
+  Future<void> setVolume(double volume) =>
+      _player.setVolume(volume.clamp(0.0, 1.0));
+
   Future<void> setLoopMode(LoopMode mode) => _player.setLoopMode(mode);
   Future<void> setShuffleModeEnabled(bool enabled) =>
       _player.setShuffleModeEnabled(enabled);
   Future<void> stop() => _player.stop();
-  Future<void> dispose() => _player.dispose();
+
+  Future<void> dispose() async {
+    await _player.dispose();
+    final file = _localFile;
+    if (file != null) await _discard(file);
+  }
 
   void _log(String line) => onLog?.call(line);
 }
