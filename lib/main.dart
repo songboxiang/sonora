@@ -19,6 +19,7 @@ import "core/metadata_cache.dart";
 import "core/scraper.dart";
 import "lms/protocol.dart";
 import "navidrome/audio.dart";
+import "navidrome/cache.dart";
 import "navidrome/playback.dart";
 import "navidrome/subsonic.dart";
 import "squeezelite/core_runner.dart";
@@ -265,6 +266,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   /// Right-hand playback panel: lyrics (default) or track information.
   NavidromeAudio? _audio;
+  late final NavidromeCache _audioCache;
+  bool _navCacheReady = false;
+  String _currentCacheKey = "";
   bool _audioSubscribed = false;
   bool _autoAdvancing = false;
   /// Incremented on each Navidrome track load. A decoded duration from the
@@ -305,6 +309,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _settings = _settingsStore.load();
+    _audioCache = NavidromeCache(
+      maxBytes: _settings.cacheMaxMb * 1024 * 1024,
+      ttl: Duration(days: _settings.cacheTtlDays),
+    );
+    if (!sonoraHeadless) unawaited(_audioCache.expire());
     _favorites = _settings.favorites
         .map(_FavoriteEntry.fromJson)
         .whereType<_FavoriteEntry>()
@@ -2087,7 +2096,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Widget _progressSlider() {
-    return SliderTheme(
+    final seekBlocked = _source == "navidrome" && !_navCacheReady;
+    final slider = SliderTheme(
       data: SliderTheme.of(context).copyWith(
         activeTrackColor: SonoraColors.primary,
         inactiveTrackColor: SonoraColors.line,
@@ -2104,21 +2114,31 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       child: Slider(
         value: _progressValue(),
         max: _status.duration == 0 ? 1 : _status.duration.toDouble(),
-        onChanged: (v) {
-          setState(() {
-            _seeking = true;
-            _seekValue = v;
-          });
-        },
-        onChangeEnd: (v) {
-          setState(() {
-            _seeking = false;
-            _seekValue = v;
-          });
-          unawaited(_seek(v.round()));
-        },
+        onChanged: seekBlocked
+            ? null
+            : (v) {
+                setState(() {
+                  _seeking = true;
+                  _seekValue = v;
+                });
+              },
+        onChangeEnd: seekBlocked
+            ? null
+            : (v) {
+                setState(() {
+                  _seeking = false;
+                  _seekValue = v;
+                });
+                unawaited(_seek(v.round()));
+              },
       ),
     );
+    return seekBlocked
+        ? Tooltip(
+            message: "正在缓存当前曲目，稍后即可拖动进度",
+            child: slider,
+          )
+        : slider;
   }
 
   Widget _transportRow({bool compact = false}) {
@@ -2950,11 +2970,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final target = _navidromeTarget();
     if (target == null) return;
     await _stopCore();
-    _audio ??= NavidromeAudio(onLog: _log);
+    _audio ??= NavidromeAudio(
+      onLog: _log,
+      cache: _audioCache,
+      onCacheReady: () {
+        if (!mounted) return;
+        setState(() => _navCacheReady = true);
+      },
+    );
     if (!mounted) return;
     setState(() {
       _source = "navidrome";
       _navLoadEpoch++;
+      _navCacheReady = false;
+      _currentCacheKey = "${_settings.activeServerId}:${song.id}";
       _currentSong = song;
       _audioInfo = song.audio;
       _status = _navStatus(position: 0, playing: true);
@@ -2989,7 +3018,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _trackInfo = info;
     });
     try {
-      await _audio!.playSong(host: target.host, auth: target.auth, song: song);
+      await _audio!.playSong(
+        host: target.host,
+        auth: target.auth,
+        song: song,
+        cacheKey: _currentCacheKey,
+      );
       await _audio!.setVolume(_volume / 100.0);
     } catch (e) {
       _log("OpenSubsonic 播放失败 ${e.toString().split('\n').first}");
@@ -3106,6 +3140,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         auth: target.auth,
         song: song,
         initialPosition: Duration(seconds: seconds),
+        cacheKey: _currentCacheKey,
       );
       if (!wasPlaying) await a.pause();
       // Let the engine settle before trusting its position: a seek can
@@ -5486,7 +5521,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _settingsScreenBody() {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         key: _settingsScaffoldKey,
         appBar: AppBar(
@@ -5498,6 +5533,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             tabs: <Widget>[
               Tab(text: "服务器"),
               Tab(text: "升级"),
+              Tab(text: "缓存"),
               Tab(text: "关于"),
               Tab(text: "帮助"),
             ],
@@ -5525,6 +5561,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: _upgradeWidgets(),
+              ),
+            ),
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _cacheWidgets(),
               ),
             ),
             SingleChildScrollView(
@@ -5762,6 +5805,119 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
       ),
     ];
+  }
+
+  List<Widget> _cacheWidgets() {
+    final textStyle = TextStyle(
+      fontSize: 12,
+      height: 1.65,
+      color: SonoraColors.text2,
+    );
+    return <Widget>[
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 660),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text("音频缓存", style: SonoraType.displayOf(17)),
+              const SizedBox(height: 6),
+              Text(
+                "Navidrome 曲目在后台边下边播并保存为本地文件，用于精确拖动进度条。"
+                "缓存不影响起播；切歌时按容量与过期策略自动清理。",
+                style: textStyle,
+              ),
+              const Divider(height: 26),
+              FutureBuilder<CacheStats>(
+                future: _audioCache.stats(),
+                builder: (context, snap) => _statusRow(
+                  "当前占用",
+                  snap.hasData
+                      ? "${snap.data!.totalMb.toStringAsFixed(1)} MB · "
+                          "${snap.data!.fileCount} 个文件"
+                      : "统计中…",
+                ),
+              ),
+              _statusRow("容量上限", "${_settings.cacheMaxMb} MB"),
+              _statusRow("过期周期", "${_settings.cacheTtlDays} 天"),
+              const SizedBox(height: 14),
+              Text("容量上限", style: SonoraType.displayOf(14)),
+              const SizedBox(height: 4),
+              DropdownButton<int>(
+                value: _settings.cacheMaxMb,
+                items: const <int>[128, 256, 512, 1024, 2048]
+                    .map(
+                      (v) => DropdownMenuItem<int>(
+                        value: v,
+                        child: Text("$v MB"),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v == null) return;
+                  setState(() => _settings.cacheMaxMb = v);
+                  unawaited(_applyCacheSettings());
+                },
+              ),
+              const SizedBox(height: 14),
+              Text("过期周期", style: SonoraType.displayOf(14)),
+              const SizedBox(height: 4),
+              DropdownButton<int>(
+                value: _settings.cacheTtlDays,
+                items: const <int>[1, 3, 7, 14, 30]
+                    .map(
+                      (v) => DropdownMenuItem<int>(
+                        value: v,
+                        child: Text("$v 天"),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v == null) return;
+                  setState(() => _settings.cacheTtlDays = v);
+                  unawaited(_applyCacheSettings());
+                },
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: () => unawaited(_clearCacheNow()),
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: const Text("立即清理缓存"),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                "管理策略：超过容量上限时按最近访问时间淘汰最旧文件（保留当前播放曲目）；"
+                "超过过期天数未使用的文件在启动时自动清理；手动清理不会删除正在播放的缓存。",
+                style: textStyle,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _applyCacheSettings() async {
+    _audioCache
+      ..maxBytes = _settings.cacheMaxMb * 1024 * 1024
+      ..ttl = Duration(days: _settings.cacheTtlDays);
+    await _saveSettings();
+    await _audioCache.expire(keepPath: _audio?.localPath);
+    await _audioCache.trim(keepPath: _audio?.localPath);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _clearCacheNow() async {
+    final removed = await _audioCache.clear(keepPath: _audio?.localPath);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("已清理 $removed 个缓存文件"),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   List<Widget> _aboutWidgets() {

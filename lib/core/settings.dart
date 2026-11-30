@@ -377,6 +377,8 @@ class AppSettings {
     List<LyricServer>? lyricServers,
     this.appZipUrl = "",
     this.appSumsUrl = "",
+    this.cacheMaxMb = 512,
+    this.cacheTtlDays = 7,
     this.coreParams = const CoreParams(),
   }) : favorites = favorites ?? const <dynamic>[],
        lyricServers = lyricServers ?? const <LyricServer>[],
@@ -411,6 +413,10 @@ class AppSettings {
   List<LyricServer> lyricServers;
   String appZipUrl;
   String appSumsUrl;
+
+  /// Navidrome audio cache: capacity in MB and idle expiry in days.
+  int cacheMaxMb;
+  int cacheTtlDays;
   CoreParams coreParams;
 
   /// 当前选中的 OpenSubsonic 服务器。
@@ -478,6 +484,8 @@ class AppSettings {
     "lyricServers": lyricServers.map((s) => s.toJson()).toList(),
     "appZipUrl": appZipUrl,
     "appSumsUrl": appSumsUrl,
+    "cacheMaxMb": cacheMaxMb,
+    "cacheTtlDays": cacheTtlDays,
     "coreParams": coreParams.toJson(),
   };
 
@@ -538,6 +546,8 @@ class AppSettings {
           : const <LyricServer>[],
       appZipUrl: (m["appZipUrl"] ?? "").toString(),
       appSumsUrl: (m["appSumsUrl"] ?? "").toString(),
+      cacheMaxMb: int.tryParse((m["cacheMaxMb"] ?? 512).toString()) ?? 512,
+      cacheTtlDays: int.tryParse((m["cacheTtlDays"] ?? 7).toString()) ?? 7,
       coreParams: m["coreParams"] is Map<String, dynamic>
           ? CoreParams.fromJson(m["coreParams"] as Map<String, dynamic>)
           : const CoreParams(),

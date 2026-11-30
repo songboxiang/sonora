@@ -4,6 +4,7 @@ import "dart:io";
 import "package:just_audio/just_audio.dart";
 
 import "../core/models.dart";
+import "cache.dart";
 import "subsonic.dart";
 
 /// Client-side streaming for the Navidrome/OpenSubsonic track.
@@ -12,9 +13,15 @@ import "subsonic.dart";
 /// app. Navidrome has no slimproto player: this class owns the only in-app
 /// audio pipeline. Keep it isolated so the two tracks never mix.
 class NavidromeAudio {
-  NavidromeAudio({this.onLog});
+  NavidromeAudio({
+    this.onLog,
+    NavidromeCache? cache,
+    this.onCacheReady,
+  }) : _cache = cache ?? NavidromeCache();
 
   final void Function(String)? onLog;
+  final void Function()? onCacheReady;
+  final NavidromeCache _cache;
   final AudioPlayer _player = AudioPlayer();
 
   /// A full local copy of the current track. AVPlayer can seek a local FLAC
@@ -26,6 +33,9 @@ class NavidromeAudio {
   bool _usingLocal = false;
 
   bool get usingLocalFile => _usingLocal;
+
+  /// Path of the cached file currently in use, so cache pruning can keep it.
+  String? get localPath => _usingLocal ? _localFile?.path : null;
 
   /// Completes once the local copy is ready (or caching has failed).
   Future<void> ensureLocalReady() => _localReady?.future ?? Future<void>.value();
@@ -55,6 +65,7 @@ class NavidromeAudio {
     required SubsonicAuth auth,
     required SongInfo song,
     Duration? initialPosition,
+    String? cacheKey,
   }) async {
     final url = streamUrl(host: host, auth: auth, songId: song.id);
     _log("stream ${url.replaceFirst(RegExp(r"t=[^&]+"), "t=<hidden>")}");
@@ -73,15 +84,21 @@ class NavidromeAudio {
         );
     _log("play requested");
     unawaited(
-      _cacheLocally(url: url, id: id, ready: ready),
+      _cacheLocally(
+        url: url,
+        id: id,
+        key: cacheKey ?? song.id,
+        ready: ready,
+      ),
     );
   }
 
-  /// Download the whole track into the sandbox temp directory and switch the
-  /// player to that file. Old copies are removed on every switch/dispose.
+  /// Download the whole track into the managed cache and switch the player to
+  /// that file. Expired/oversized entries are pruned before the switch.
   Future<void> _cacheLocally({
     required String url,
     required String id,
+    required String key,
     required Completer<void> ready,
   }) async {
     final client = HttpClient();
@@ -100,9 +117,8 @@ class NavidromeAudio {
               : mime.contains("mp4")
                   ? ".m4a"
                   : ".audio";
-      final safe = id.replaceAll(RegExp(r"[^A-Za-z0-9_-]"), "_");
-      final path =
-          "${Directory.systemTemp.path}/sonora_${safe}_${DateTime.now().microsecondsSinceEpoch}$ext";
+      await _cache.ensure();
+      final path = _cache.pathForKey(key, ext);
       final file = File(path);
       final sink = file.openWrite();
       await res.pipe(sink);
@@ -117,6 +133,8 @@ class NavidromeAudio {
 
       final pos = _player.position;
       final wasPlaying = _player.playing;
+      await _cache.expire(keepPath: path);
+      await _cache.trim(keepPath: path);
       await _player.setFilePath(path);
       if (pos > Duration.zero) await _player.seek(pos);
       if (wasPlaying) await _player.play();
@@ -131,6 +149,7 @@ class NavidromeAudio {
     } finally {
       client.close(force: true);
       if (!ready.isCompleted) ready.complete();
+      onCacheReady?.call();
     }
   }
 
@@ -152,11 +171,7 @@ class NavidromeAudio {
       _player.setShuffleModeEnabled(enabled);
   Future<void> stop() => _player.stop();
 
-  Future<void> dispose() async {
-    await _player.dispose();
-    final file = _localFile;
-    if (file != null) await _discard(file);
-  }
+  Future<void> dispose() => _player.dispose();
 
   void _log(String line) => onLog?.call(line);
 }

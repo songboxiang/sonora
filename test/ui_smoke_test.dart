@@ -8,6 +8,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:sonora/core/metadata_cache.dart";
 import "package:sonora/core/settings.dart";
 import "package:sonora/main.dart";
+import "package:sonora/navidrome/cache.dart";
 
 void main() {
   late Directory testHome;
@@ -17,11 +18,13 @@ void main() {
     testHome = Directory.systemTemp.createTempSync("sonora-ui-test");
     sonoraSettingsPathOverride = "${testHome.path}/settings.json";
     sonoraCachePathOverride = "${testHome.path}/metadata.json";
+    sonoraAudioCachePathOverride = "${testHome.path}/audio";
   });
 
   tearDown(() {
     sonoraSettingsPathOverride = null;
     sonoraCachePathOverride = null;
+    sonoraAudioCachePathOverride = null;
     if (testHome.existsSync()) testHome.deleteSync(recursive: true);
   });
 
@@ -292,6 +295,21 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     expect(find.textContaining("播放队列 0"), findsWidgets);
     expect(find.textContaining("我的收藏 0"), findsWidgets);
     expect(find.byTooltip("从自建歌单播放"), findsWidgets);
+    await settle(tester);
+  });
+
+  testWidgets("设置页提供音频缓存容量与立即清理", (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip("设置（服务器与升级）"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("缓存").last);
+    await tester.pumpAndSettle();
+    expect(find.text("音频缓存"), findsOneWidget);
+    expect(find.text("容量上限"), findsWidgets);
+    expect(find.text("过期周期"), findsWidgets);
+    expect(find.text("立即清理缓存"), findsOneWidget);
+    expect(find.text("512 MB"), findsWidgets);
+    expect(find.text("7 天"), findsWidgets);
     await settle(tester);
   });
 
