@@ -1,4 +1,5 @@
 // UI 层冒烟测试：单曲库主界面 + 底部固定播放器 + 点击封面进入播放器。
+import "dart:convert";
 import "dart:io";
 
 import "package:flutter/material.dart";
@@ -238,4 +239,67 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await settle(tester);
   });
 
+
+  void seedFavoriteSettings(String library, String serverId) {
+    final settings = AppSettings(
+      activeLibrary: library,
+      activeServerId: serverId,
+      servers: const <OpenSubsonicServer>[
+        OpenSubsonicServer(id: "alpha", name: "服务器 A", host: "127.0.0.1:1"),
+        OpenSubsonicServer(id: "beta", name: "服务器 B", host: "127.0.0.1:2"),
+      ],
+      favorites: <dynamic>[
+        <String, dynamic>{
+          "source": "lms",
+          "serverId": "lms",
+          "song": <String, dynamic>{"id": "lms-1", "title": "LMS 收藏"},
+        },
+        <String, dynamic>{
+          "source": "navidrome",
+          "serverId": "alpha",
+          "song": <String, dynamic>{"id": "a-1", "title": "A 收藏一"},
+        },
+        <String, dynamic>{
+          "source": "navidrome",
+          "serverId": "alpha",
+          "song": <String, dynamic>{"id": "a-2", "title": "A 收藏二"},
+        },
+        <String, dynamic>{
+          "source": "navidrome",
+          "serverId": "beta",
+          "song": <String, dynamic>{"id": "b-1", "title": "B 收藏"},
+        },
+      ],
+    );
+    File(sonoraSettingsPathOverride!)
+        .writeAsStringSync(jsonEncode(settings.toJson()));
+  }
+
+  testWidgets("我的收藏数量只统计当前 LMS 收藏", (tester) async {
+    seedFavoriteSettings("lms", "alpha");
+    await pumpApp(tester);
+    expect(find.text("我的收藏 1"), findsWidgets);
+    expect(find.text("我的收藏 4"), findsNothing);
+    await settle(tester);
+  });
+
+  testWidgets("我的收藏数量跟随当前 OpenSubsonic 服务器", (tester) async {
+    seedFavoriteSettings("navidrome", "alpha");
+    await pumpApp(tester);
+    expect(find.text("我的收藏 2"), findsWidgets);
+    final queueButtons = find.byTooltip("播放队列");
+    await tester.tap(queueButtons.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("我的收藏 2").last);
+    await tester.pumpAndSettle();
+    expect(find.text("收藏曲目 2"), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets("我的收藏数量按服务器 ID 区分", (tester) async {
+    seedFavoriteSettings("navidrome", "beta");
+    await pumpApp(tester);
+    expect(find.text("我的收藏 1"), findsWidgets);
+    await settle(tester);
+  });
 }

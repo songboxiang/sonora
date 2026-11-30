@@ -4391,7 +4391,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 TextButton(
                   onPressed: () => setState(() => _queuePanelTab = "favorites"),
                   child: Text(
-                    "我的收藏 ${_favorites.length}",
+                    "我的收藏 ${_visibleFavorites.length}",
                     style: TextStyle(
                       fontSize: 11,
                       color: _queuePanelTab == "favorites"
@@ -5700,7 +5700,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                                     color: SonoraColors.gold,
                                   ),
                                   label: Text(
-                                    "我的收藏 ${_favorites.length}",
+                                    "我的收藏 ${_visibleFavorites.length}",
                                     style: const TextStyle(fontSize: 11),
                                   ),
                                 ),
