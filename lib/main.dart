@@ -3377,15 +3377,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           playing: _audio?.isPlaying ?? false,
         );
       });
-      // AVAudioPlayer can report the position reaching the decoded duration
-      // while its decoder is still catching up, so ProcessingState.completed
-      // never arrives. Without this the slider sits at 100% while audio keeps
-      // playing. Finish the track ourselves as soon as the reported position
-      // reaches the visible end.
-      final total = _status.duration;
-      if (total > 0 && p.inSeconds >= total - 1 && !_autoAdvancing) {
-        unawaited(_handleReportedEnd());
-      }
+      // Do not finish on the reported position. AVPlayer reports a nominal
+      // duration (or `nan` for raw FLAC) that need not match when the decoded
+      // audio actually ends; finishing here cuts songs off early. Completion
+      // is driven only by ProcessingState.completed below.
     });
     _audio!.durationStream.listen((d) {
       if (!mounted || _activeLibrary != "navidrome" || d == null) return;
@@ -3415,42 +3410,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     });
   }
 
-  /// The reported position reached the visible end without a completion event.
-  /// AVAudioPlayer does this after a seek close to the end of a local FLAC:
-  /// the reported time hits the duration while decoding is still catching up,
-  /// so it never finishes on its own. Finish the track here instead of leaving
-  /// the slider at 100% while the old audio keeps playing.
-  Future<void> _handleReportedEnd() async {
-    if (_autoAdvancing || _activeLibrary != "navidrome" || _songs.isEmpty) {
-      return;
-    }
-    _log("进度到顶，引擎未报完成，主动收尾：${_playMode.name}");
-    if (_playMode == PlayMode.loopOne) {
-      // LoopMode.one relies on the completion event too. Restart explicitly.
-      _autoAdvancing = true;
-      try {
-        await _audio?.seek(Duration.zero);
-        await _audio?.resume();
-        if (mounted) {
-          setState(() {
-            _status = _navStatus(
-              position: 0,
-              duration: _audio?.duration?.inSeconds,
-              playing: true,
-            );
-          });
-        }
-      } finally {
-        _autoAdvancing = false;
-      }
-      return;
-    }
-    await _advanceAfterCompletion();
-  }
-
-  /// Move to the next track after the current one finishes. Reused both by
-  /// the engine completion event and by a manual seek to the very end, which
-  /// AVPlayer may clamp without ever emitting a completion event.
+  /// Move to the next track after the engine reports the current one finished.
   Future<void> _advanceAfterCompletion() async {
     if (_autoAdvancing || _songs.isEmpty || _activeLibrary != "navidrome") {
       return;
@@ -3724,18 +3684,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             );
           });
         }
-        // Seeking to (or a hair before) the end can leave AVPlayer parked at
-        // the final frame without emitting completion. Advance explicitly so
-        // the slider never sits at 100% while audio is still hanging.
-        final dur = a.duration?.inSeconds ?? 0;
-        final sliderMax = _status.duration;
-        // The slider can be capped by a tag duration shorter than the decoded
-        // file, so dragging to its right edge may land before the decoded end.
-        // Treat the visible slider end as a completion in its own right.
-        if ((dur > 0 && seconds >= dur - 1) ||
-            (sliderMax > 0 && seconds >= sliderMax - 1)) {
-          unawaited(_advanceAfterCompletion());
-        }
+        // With the cache transcoded to ALAC, AVPlayer reports a real duration
+        // and emits completion at the true end. Seeking near the end is left
+        // to the engine; never finish early on a nominal/tag duration.
         return;
       }
       // No local copy: an HTTP-stream seek reports the requested time while

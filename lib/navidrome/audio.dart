@@ -75,12 +75,14 @@ class NavidromeAudio {
     // and avoids a second full download of the same track.
     final cachedPath = _cache.existingPath(cacheKey ?? song.id);
     if (cachedPath != null) {
+      // Older caches may hold FLAC, which AVPlayer cannot complete on macOS.
+      final playable = await _cache.playablePath(cachedPath);
       _downloadId = id;
       _usingLocal = true;
-      _localFile = File(cachedPath);
+      _localFile = File(playable);
       final hitReady = Completer<void>();
       _localReady = hitReady;
-      await _player.setFilePath(cachedPath);
+      await _player.setFilePath(playable);
       if (initialPosition != null && initialPosition > Duration.zero) {
         await _player.seek(initialPosition);
       }
@@ -155,18 +157,25 @@ class NavidromeAudio {
         return;
       }
 
+      // AVPlayer cannot parse FLAC duration on macOS: it plays past the tag
+      // duration and never completes. Transcode losslessly to ALAC/m4a first.
+      final playable = await _cache.playablePath(path);
+      final playableFile = File(playable);
       final pos = _player.position;
       final wasPlaying = _player.playing;
-      await _cache.expire(keepPath: path);
-      await _cache.trim(keepPath: path);
-      await _player.setFilePath(path);
+      await _cache.expire(keepPath: playable);
+      await _cache.trim(keepPath: playable);
+      await _player.setFilePath(playable);
       if (pos > Duration.zero) await _player.seek(pos);
       if (wasPlaying) await _player.play();
       final old = _localFile;
-      _localFile = file;
+      _localFile = playableFile;
       _usingLocal = true;
-      if (old != null && old.path != path) await _discard(old);
-      _log("本地缓存就绪：拖动进度条将使用本地文件定位");
+      if (old != null && old.path != playable) await _discard(old);
+      // Drop the source FLAC once the lossless m4a exists: keeping both would
+      // double cache usage, and FLAC has no advantage for this player.
+      if (playable != path) await _discard(file);
+      _log("本地缓存就绪（ALAC 无损转码）：进度定位与结束检测均可用");
     } catch (e) {
       _log("本地缓存失败：${e.toString().split("\n").first}");
       if (cached != null) await _discard(cached);
