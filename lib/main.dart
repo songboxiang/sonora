@@ -19,6 +19,7 @@ import "core/metadata_cache.dart";
 import "core/scraper.dart";
 import "lms/protocol.dart";
 import "navidrome/audio.dart";
+import "navidrome/playback.dart";
 import "navidrome/subsonic.dart";
 import "squeezelite/core_runner.dart";
 import "ui/sonora_theme.dart";
@@ -266,6 +267,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   NavidromeAudio? _audio;
   bool _audioSubscribed = false;
   bool _autoAdvancing = false;
+  /// Incremented on each Navidrome track load. A decoded duration from the
+  /// previous track is stale until durationStream reports the new one.
+  int _navLoadEpoch = 0;
+  int _navDurationEpoch = -1;
   String _source = "lms";
   SongInfo? _currentSong;
   AudioInfo? _audioInfo;
@@ -2850,14 +2855,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     required bool playing,
   }) {
     final song = _currentSong;
-    // Prefer the server's metadata duration: it is stable across a track
-    // switch, while just_audio.duration can briefly report the previous
-    // song or an estimate for a streaming FLAC. Fall back to the decoded
-    // duration only when the server did not provide one.
+    // The decoded stream duration is authoritative: server tags can be
+    // shorter than the real audio and made the slider reach 100% too early.
+    // The epoch guard rejects a stale decoded value right after a switch.
     final songDuration = song?.duration ?? 0;
-    final total = songDuration > 0
-        ? songDuration
-        : (duration ?? 0);
+    final total = NavidromeQueue.duration(
+      decoded: duration,
+      tag: songDuration,
+      decodedBelongsToTrack: _navDurationEpoch == _navLoadEpoch,
+    );
     return PlaybackStatus(
       mode: playing ? "play" : "pause",
       title: song?.title ?? "",
@@ -2887,6 +2893,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     });
     _audio!.durationStream.listen((d) {
       if (!mounted || _source != "navidrome" || d == null) return;
+      if (d.inSeconds > 0) _navDurationEpoch = _navLoadEpoch;
       setState(() {
         _status = _navStatus(
           position: _audio?.position.inSeconds ?? 0,
@@ -2907,10 +2914,30 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (s.processingState == ProcessingState.completed &&
           !_autoAdvancing &&
           _songs.isNotEmpty) {
+        // Repeat-one is handled by just_audio and never reports completion.
+        if (_playMode == PlayMode.loopOne) return;
+        final current = _songs.indexOf(_currentSong ?? _songs.first);
+        final next = NavidromeQueue.nextIndex(
+          current: current,
+          length: _songs.length,
+          mode: _playMode,
+        );
+        if (next < 0) {
+          _log("顺序播放结束：队列已播完");
+          if (mounted) {
+            setState(() {
+              _status = _status.copyWith(
+                mode: "pause",
+                position: _status.duration,
+              );
+            });
+          }
+          return;
+        }
         _autoAdvancing = true;
         _log("当前曲目结束，自动播放下一首");
         unawaited(
-          _skipNavidrome(1).whenComplete(() {
+          _playNavidromeSong(_songs[next]).whenComplete(() {
             _autoAdvancing = false;
           }),
         );
@@ -2924,15 +2951,18 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (target == null) return;
     await _stopCore();
     _audio ??= NavidromeAudio(onLog: _log);
-    unawaited(_setPlayMode(_playMode));
     if (!mounted) return;
     setState(() {
       _source = "navidrome";
+      _navLoadEpoch++;
       _currentSong = song;
       _audioInfo = song.audio;
       _status = _navStatus(position: 0, playing: true);
     });
     _subscribeAudio();
+    // Apply the mode only after _source switches to navidrome, so the engine
+    // path is used even for the first track after an LMS session.
+    unawaited(_setPlayMode(_playMode));
     _log("OpenSubsonic 播放：${song.title}");
     final lines = await fetchNavidromeLyrics(target, song.id, onError: _log);
     final info = <String, String>{};
@@ -4011,13 +4041,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (_source == "navidrome") {
       final a = _audio;
       if (a != null) {
-        await a.setShuffleModeEnabled(mode == PlayMode.shuffle);
+        // One URL at a time: LoopMode.all/shuffle would just repeat that URL.
+        // Only repeat-one is delegated to the engine; every other mode is
+        // applied in the completion handler against our own song queue.
+        await a.setShuffleModeEnabled(false);
         await a.setLoopMode(
-          mode == PlayMode.loopOne
-              ? LoopMode.one
-              : mode == PlayMode.loopAll
-                  ? LoopMode.all
-                  : LoopMode.off,
+          mode == PlayMode.loopOne ? LoopMode.one : LoopMode.off,
         );
       }
     } else {
