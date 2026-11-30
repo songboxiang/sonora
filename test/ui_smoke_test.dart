@@ -159,6 +159,10 @@ void main() {
     for (final label in ["输出模式", "音质", "无损", "输出"]) {
       expect(find.textContaining("$label："), findsWidgets);
     }
+    // Lyrics start collapsed; the switch must still be present and toggled.
+    expect(find.byTooltip("歌词"), findsOneWidget);
+    await tester.tap(find.byTooltip("歌词"));
+    await tester.pumpAndSettle();
     expect(find.text("歌词"), findsOneWidget);
     for (final tip in ["歌手信息", "专辑信息", "播放列表"]) {
       expect(find.byTooltip(tip), findsWidgets);
@@ -213,6 +217,9 @@ void main() {
   testWidgets("歌词区有更换歌词入口与 0.5 秒时间微调", (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byTooltip("打开播放器"));
+    await tester.pumpAndSettle();
+    // Lyrics are closed by default; open them before checking lyric tools.
+    await tester.tap(find.byTooltip("歌词"));
     await tester.pumpAndSettle();
     expect(find.text("更换歌词"), findsOneWidget);
     expect(find.byTooltip("歌词提前 0.5 秒"), findsOneWidget);
@@ -324,8 +331,11 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     // The immersive player queue panel must be the full shared body, not a
     // bare song list: same tabs, playlist dropdown and play-all as the mini
     // player popover.
-    await tester.tap(find.byTooltip("播放列表"));
-    await tester.pumpAndSettle();
+    // The queue panel now starts open; only toggle it when it is not visible.
+    if (find.textContaining("播放队列 0").evaluate().isEmpty) {
+      await tester.tap(find.byTooltip("播放列表"));
+      await tester.pumpAndSettle();
+    }
     expect(find.textContaining("播放队列 0"), findsWidgets);
     expect(find.textContaining("我的收藏 0"), findsWidgets);
     expect(find.byTooltip("从自建歌单播放"), findsWidgets);

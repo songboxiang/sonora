@@ -140,10 +140,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   /// Playback extras.
   PlayMode _playMode = PlayMode.sequential;
-  bool _showLyrics = true;
+  bool _showLyrics = false;
   bool _showArtistInfo = false;
   bool _showAlbumInfo = false;
-  bool _showQueue = false;
+  bool _showQueue = true;
   bool _showTrackInfo = false;
 
   /// Red-heart favorites and OpenSubsonic artist avatars.
@@ -1852,20 +1852,24 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           padding: const EdgeInsets.only(left: 56, bottom: 4),
           child: Text("曲目 ${_expandedTracks.length} 首 · 点击直接播放"),
         ),
-        ..._expandedTracks.map(
-          (s) => _songTile(
+        ..._expandedTracks.asMap().entries.map(
+          (e) => _songTile(
             context,
-            s,
-            active: s.id == _status.trackId,
+            e.value,
+            active: e.value.id == _status.trackId,
             leading: Text(
-              s.trackText.isEmpty ? "♪" : s.trackText,
+              e.value.trackText.isEmpty ? "♪" : e.value.trackText,
               style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
-            subtitle: s.metaText.isEmpty
+            subtitle: e.value.metaText.isEmpty
                 ? null
-                : Text(s.metaText, style: const TextStyle(fontSize: 11)),
+                : Text(e.value.metaText, style: const TextStyle(fontSize: 11)),
             trailing: const Icon(Icons.play_arrow, size: 18),
-            onTap: () => unawaited(_playSong(s)),
+            // Load the whole album queue with play_index, never a single
+            // track: a single load collapses LMS's server queue to one item.
+            onTap: () => unawaited(
+              _playSongList(_expandedTracks, startIndex: e.key),
+            ),
           ),
         ),
         const Divider(),
@@ -3365,7 +3369,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (_audioSubscribed || _audio == null) return;
     _audioSubscribed = true;
     _audio!.positionStream.listen((p) {
-      if (!mounted || _source != "navidrome") return;
+      if (!mounted || _activeLibrary != "navidrome") return;
       setState(() {
         _status = _navStatus(
           position: p.inSeconds,
@@ -3375,7 +3379,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       });
     });
     _audio!.durationStream.listen((d) {
-      if (!mounted || _source != "navidrome" || d == null) return;
+      if (!mounted || _activeLibrary != "navidrome" || d == null) return;
       if (d.inSeconds > 0) _navDurationEpoch = _navLoadEpoch;
       setState(() {
         _status = _navStatus(
@@ -3386,7 +3390,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       });
     });
     _audio!.stateStream.listen((s) {
-      if (!mounted || _source != "navidrome") return;
+      if (!mounted || _activeLibrary != "navidrome") return;
       setState(() {
         _status = _navStatus(
           position: _audio?.position.inSeconds ?? 0,
@@ -3406,7 +3410,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// the engine completion event and by a manual seek to the very end, which
   /// AVPlayer may clamp without ever emitting a completion event.
   Future<void> _advanceAfterCompletion() async {
-    if (_autoAdvancing || _songs.isEmpty || _source != "navidrome") return;
+    if (_autoAdvancing || _songs.isEmpty || _activeLibrary != "navidrome") {
+      return;
+    }
     // Repeat-one is handled by just_audio and never reports completion.
     if (_playMode == PlayMode.loopOne) return;
     final current = _songs.indexOf(_currentSong ?? _songs.first);
@@ -3592,7 +3598,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _togglePlay() async {
-    if (_source == "navidrome") {
+    if (_activeLibrary == "navidrome") {
       final a = _audio;
       if (a == null) return;
       if (a.isPlaying) {
@@ -3617,7 +3623,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _seek(int seconds) async {
-    if (_source == "navidrome") {
+    if (_activeLibrary == "navidrome") {
       final a = _audio;
       if (a == null) return;
       // A local copy gives AVPlayer the full file and an accurate seektable.
@@ -3645,7 +3651,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         // the final frame without emitting completion. Advance explicitly so
         // the slider never sits at 100% while audio is still hanging.
         final dur = a.duration?.inSeconds ?? 0;
-        if (dur > 0 && seconds >= dur - 1) {
+        final sliderMax = _status.duration;
+        // The slider can be capped by a tag duration shorter than the decoded
+        // file, so dragging to its right edge may land before the decoded end.
+        // Treat the visible slider end as a completion in its own right.
+        if ((dur > 0 && seconds >= dur - 1) ||
+            (sliderMax > 0 && seconds >= sliderMax - 1)) {
           unawaited(_advanceAfterCompletion());
         }
         return;
@@ -3672,7 +3683,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _setVolume(int value) async {
-    if (_source == "navidrome") {
+    if (_activeLibrary == "navidrome") {
       await _audio?.setVolume(value / 100.0);
       return;
     }
@@ -3684,9 +3695,32 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _skip(int delta) async {
-    if (_source == "navidrome") {
+    if (_activeLibrary == "navidrome") {
       await _skipNavidrome(delta);
       return;
+    }
+    // Rebuild the LMS queue with an explicit play_index. A plain `playlist
+    // jump` stops working as soon as any single-track play has collapsed the
+    // server queue to one item; reloading makes manual skip deterministic.
+    if (_songs.length > 1) {
+      final current = _songs.indexOf(_currentSong ?? _songs.first);
+      final next = NavidromeQueue.nextIndex(
+        current: current,
+        length: _songs.length,
+        mode: _playMode,
+      );
+      final ids = _songs
+          .map((s) => s.id)
+          .where((id) => id.isNotEmpty)
+          .toList(growable: false);
+      if (next >= 0 && ids.isNotEmpty) {
+        if (mounted) setState(() => _currentSong = _songs[next]);
+        await _command(
+          lmsLoadTracksCommand(ids, playIndex: next),
+          delta > 0 ? "下一首" : "上一首",
+        );
+        return;
+      }
     }
     await _command([
       "playlist",
@@ -4306,8 +4340,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  /// Pick a track that is already in the visible queue.
+  ///
+  /// On LMS the queue lives on the server. Calling the ordinary single-track
+  /// play here would replace that queue with one item, so next/previous would
+  /// silently stop working. Reload the full queue with `play_index` instead.
+  Future<void> _playQueueSong(SongInfo song) async {
+    final index = _songs.indexWhere((s) => s.id == song.id);
+    if (index < 0) {
+      await _playSong(song);
+      return;
+    }
+    await _playSongList(_songs, startIndex: index);
+  }
+
   Future<void> _playSong(SongInfo song) async {
-    if (_source == "navidrome") {
+    if (_activeLibrary == "navidrome") {
       await _playNavidromeSong(song);
     } else {
       await _playLmsSong(song);
@@ -4315,7 +4363,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _queueSong(SongInfo song) async {
-    if (_source == "navidrome") {
+    if (_activeLibrary == "navidrome") {
       if (!mounted) return;
       setState(() => _songs = <SongInfo>[..._songs, song]);
       _log("已加入播放队列：${song.title}");
@@ -4995,14 +5043,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _fullscreenBody() {
     final panels = <BigScreenPanel>[];
+    // The queue is the panel users reach for first; keep it at the front.
+    if (_showQueue) {
+      panels.add(
+        BigScreenPanel(
+          label: "播放列表",
+          child: _songListPanel(_songs, onTap: _playQueueSong),
+        ),
+      );
+    }
     if (_showArtistInfo) {
       panels.add(BigScreenPanel(label: "艺人", child: _artistPanelBody()));
     }
     if (_showAlbumInfo) {
       panels.add(BigScreenPanel(label: "专辑", child: _albumPanelBody()));
-    }
-    if (_showQueue) {
-      panels.add(BigScreenPanel(label: "播放列表", child: _songListPanel(_songs)));
     }
     if (_showTrackInfo) {
       panels.add(
@@ -5068,6 +5122,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       modeBar: _playModeBar(compact: true),
       toggles: <BigScreenToggle>[
         BigScreenToggle(
+          icon: Icons.queue_music,
+          tooltip: "播放列表",
+          active: _showQueue,
+          onTap: () => setState(() => _showQueue = !_showQueue),
+        ),
+        BigScreenToggle(
           icon: Icons.lyrics,
           tooltip: "歌词",
           active: _showLyrics,
@@ -5084,12 +5144,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           tooltip: "专辑信息",
           active: _showAlbumInfo,
           onTap: () => setState(() => _showAlbumInfo = !_showAlbumInfo),
-        ),
-        BigScreenToggle(
-          icon: Icons.queue_music,
-          tooltip: "播放列表",
-          active: _showQueue,
-          onTap: () => setState(() => _showQueue = !_showQueue),
         ),
         BigScreenToggle(
           icon: Icons.info_outline,
@@ -5308,7 +5362,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 ),
               Expanded(
                 child: _queuePanelTab == "queue"
-                    ? _songListPanel(_songs)
+                    ? _songListPanel(_songs, onTap: _playQueueSong)
                     : _songListPanel(
                         _visibleFavorites,
                         onTap: _playFavoritesFrom,
@@ -5381,7 +5435,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     style: TextStyle(fontSize: 12, color: SonoraColors.text3),
                   ),
                 )
-              : _songListPanel(songs),
+              : _songListPanel(songs, onTap: _playFavoritesFrom),
         ),
       ),
     ];
@@ -5823,6 +5877,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _immersivePanels() {
     final panels = <Widget>[];
+    // Queue first: it is the panel users open most often while listening.
+    if (_showQueue) panels.add(_panelShell("播放队列", _queuePanelBody()));
     if (_showLyrics) {
       panels.add(
         _panelShell("歌词", _lyricsPanelBody()),
@@ -5830,7 +5886,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
     if (_showArtistInfo) panels.add(_panelShell("歌手信息", _artistPanelBody()));
     if (_showAlbumInfo) panels.add(_panelShell("专辑信息", _albumPanelBody()));
-    if (_showQueue) panels.add(_panelShell("播放队列", _queuePanelBody()));
     if (panels.isEmpty) {
       return const Center(
         child: Text(
@@ -5908,14 +5963,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        _smallToggle(Icons.queue_music, "播放列表", _showQueue,
+            () => setState(() => _showQueue = !_showQueue)),
         _smallToggle(Icons.lyrics, "歌词", _showLyrics,
             () => setState(() => _showLyrics = !_showLyrics)),
         _smallToggle(Icons.person_outline, "歌手信息", _showArtistInfo,
             () => setState(() => _showArtistInfo = !_showArtistInfo)),
         _smallToggle(Icons.album, "专辑信息", _showAlbumInfo,
             () => setState(() => _showAlbumInfo = !_showAlbumInfo)),
-        _smallToggle(Icons.queue_music, "播放列表", _showQueue,
-            () => setState(() => _showQueue = !_showQueue)),
         _smallToggle(Icons.info_outline, "曲目资料", _showTrackInfo,
             () => setState(() => _showTrackInfo = !_showTrackInfo)),
       ],
