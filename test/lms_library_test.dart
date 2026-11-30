@@ -3,6 +3,7 @@ import "dart:convert";
 import "package:flutter_test/flutter_test.dart";
 import "package:sonora/core/models.dart";
 import "package:sonora/lms/library.dart";
+import "package:sonora/lms/protocol.dart";
 
 Map<String, dynamic> j(String s) => jsonDecode(s) as Map<String, dynamic>;
 
@@ -301,6 +302,19 @@ test("parseLmsPlaylists reads saved playlist ids and names", () {
     expect(merged.single.song.album, "21");
     expect(merged.single.entryId, "5039");
     expect(merged.single.index, 0);
+  });
+
+  test("parseLmsPlayMode maps verified repeat values to UI modes", () {
+    PlayMode? mode(String repeat, String shuffle) => parseLmsPlayMode(
+          j(
+            '{"result":{"playlist repeat":"$repeat","playlist shuffle":"$shuffle"}}',
+          ),
+        );
+    expect(mode("0", "0"), PlayMode.sequential);
+    expect(mode("1", "0"), PlayMode.loopOne);
+    expect(mode("2", "0"), PlayMode.loopAll);
+    expect(mode("0", "1"), PlayMode.shuffle);
+    expect(mode("x", "0"), isNull);
   });
 
 }

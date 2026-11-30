@@ -46,3 +46,6 @@ app.*.map.json
 
 # Release artifacts
 /dist/
+
+# Host-side release archive
+/archive/

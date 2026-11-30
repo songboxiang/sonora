@@ -85,6 +85,11 @@ void main() {
     expect(find.text("版权"), findsOneWidget);
     expect(find.text("致谢"), findsOneWidget);
     expect(find.textContaining("© 2026 Sonora"), findsOneWidget);
+    await tester.tap(find.text("帮助").last);
+    await tester.pumpAndSettle();
+    expect(find.text("使用手册"), findsOneWidget);
+    expect(find.textContaining("一、连接音乐服务器"), findsOneWidget);
+    expect(find.textContaining("资料刮削"), findsWidgets);
     await settle(tester);
   });
 

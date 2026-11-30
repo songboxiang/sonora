@@ -16,6 +16,7 @@ import "core/lyrics.dart";
 import "lyrics/online.dart";
 import "core/pinyin.dart";
 import "core/metadata_cache.dart";
+import "core/scraper.dart";
 import "lms/protocol.dart";
 import "navidrome/audio.dart";
 import "navidrome/subsonic.dart";
@@ -147,6 +148,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Map<String, String> _artistCoverUrls = <String, String>{};
   Map<String, String> _trackInfo = const <String, String>{};
   String _lyricSource = "";
+  bool _scraping = false;
 
   /// OpenSubsonic address actually selected after LAN/WAN probing.
   String _navResolvedHost = "";
@@ -1913,6 +1915,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         const SizedBox(height: 8),
         _infoCard("艺人简介", _artistBio),
       ],
+      const SizedBox(height: 4),
+      _scrapeButton("albumDetail", label: "刮削专辑/艺人资料"),
       const SizedBox(height: 10),
       if (_loadingTracks) const LinearProgressIndicator(),
       _expandedTrackList("album:${album.id}"),
@@ -2792,7 +2796,30 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       final chosen = ours.isNotEmpty ? ours.first : online.first;
       _playerId = chosen.id;
       _log("播放器：${chosen.name} (${chosen.id})");
-      unawaited(_setPlayMode(_playMode));
+      // The saved mode may be older than a mode set from the web UI or a
+      // previous session. Read the server first; adopt an explicit server
+      // mode so the highlighted button always matches what LMS actually does.
+      // When the server is at its default, push the saved preference instead.
+      final modeRoot = await lmsRpc(
+        target,
+        <dynamic>[chosen.id, <dynamic>["status", 0, 1]],
+        quiet: true,
+        onError: (m) => _log("播放模式状态 $m"),
+      );
+      final serverMode = modeRoot == null ? null : parseLmsPlayMode(modeRoot);
+      final explicitServerMode = serverMode != null &&
+          serverMode != PlayMode.sequential;
+      if (explicitServerMode) {
+        if (serverMode != _playMode) {
+          if (!mounted) return;
+          setState(() => _playMode = serverMode);
+          _settings.playMode = serverMode.name;
+          unawaited(_saveSettings());
+        }
+        _log("播放模式已与服务器同步：${serverMode.label}");
+      } else {
+        unawaited(_setPlayMode(_playMode));
+      }
       _timer?.cancel();
       _timer = Timer.periodic(
         const Duration(seconds: 2),
@@ -4001,6 +4028,106 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _log("播放模式：${mode.label}");
   }
 
+  Widget _scrapeButton(String scope, {String label = "联网补全"}) {
+    return TextButton.icon(
+      icon: _scraping
+          ? const SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.cloud_download_outlined, size: 14),
+      label: Text(
+        _scraping ? "正在刮削…" : label,
+        style: const TextStyle(fontSize: 11),
+      ),
+      onPressed: _scraping ? null : () => unawaited(_scrapeNow(scope)),
+    );
+  }
+
+  Future<void> _scrapeNow(String scope) async {
+    if (_scraping) return;
+    String artist = _status.artist.isNotEmpty
+        ? _status.artist
+        : (_currentSong?.artist ?? "");
+    String album = _status.album.isNotEmpty
+        ? _status.album
+        : (_currentSong?.album ?? "");
+    String title = _status.title.isNotEmpty
+        ? _status.title
+        : (_currentSong?.title ?? "");
+    if (scope == "albumDetail") {
+      final detail = _detailAlbum;
+      if (detail != null) {
+        artist = detail.artist;
+        album = detail.name;
+        title = "";
+      }
+    }
+    if (artist.isEmpty && album.isEmpty && title.isEmpty) {
+      _log("刮削失败：缺少歌手、专辑或曲目信息");
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _scraping = true);
+    try {
+      final data = await scrapeMetadata(
+        artist: artist,
+        album: album,
+        title: scope == "artist" ? "" : title,
+      );
+      if (!mounted) return;
+      var changed = false;
+      setState(() {
+        if (data.artistBio.isNotEmpty) {
+          if ((_trackInfo["艺人介绍"] ?? "").isEmpty) {
+            _trackInfo = <String, String>{
+              ..._trackInfo,
+              "艺人介绍": data.artistBio,
+            };
+            changed = true;
+          }
+          if (_artistBio.isEmpty) {
+            _artistBio = data.artistBio;
+            changed = true;
+          }
+        }
+        if (data.albumNote.isNotEmpty && _albumNote.isEmpty) {
+          _albumNote = data.albumNote;
+          changed = true;
+        }
+        if (data.trackNote.isNotEmpty &&
+            (_trackInfo["曲目资料"] ?? "").isEmpty) {
+          _trackInfo = <String, String>{
+            ..._trackInfo,
+            "曲目资料": data.trackNote,
+          };
+          changed = true;
+        }
+        if (data.artistImageUrl.isNotEmpty && artist.isNotEmpty) {
+          _artistImages.putIfAbsent(artist, () => data.artistImageUrl);
+          changed = true;
+        }
+      });
+      _log("资料刮削：${data.source.isEmpty ? "无结果" : data.source}");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              changed
+                  ? "已从 ${data.source.isEmpty ? "网络" : data.source} 补全资料"
+                  : "没有发现可补全的新资料",
+            ),
+            duration: const Duration(milliseconds: 1600),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scraping = false);
+    }
+  }
+
   Future<void> _refreshTrackInfo(String trackId) async {
     final target = _target;
     if (target == null || trackId.isEmpty) return;
@@ -4896,6 +5023,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               color: SonoraColors.text2,
             ),
           ),
+          if (bio.isEmpty) _scrapeButton("artist"),
         ],
       ),
     );
@@ -4942,6 +5070,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               color: SonoraColors.text2,
             ),
           ),
+          if (note.isEmpty) _scrapeButton("album"),
         ],
       ),
     );
@@ -5240,7 +5369,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _settingsScreenBody() {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         key: _settingsScaffoldKey,
         appBar: AppBar(
@@ -5253,6 +5382,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               Tab(text: "服务器"),
               Tab(text: "升级"),
               Tab(text: "关于"),
+              Tab(text: "帮助"),
             ],
           ),
           actions: <Widget>[
@@ -5285,6 +5415,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: _aboutWidgets(),
+              ),
+            ),
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _helpWidgets(),
               ),
             ),
           ],
@@ -5432,6 +5569,82 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       } catch (_) {}
     }
     return "未知";
+  }
+
+  List<Widget> _helpWidgets() {
+    final body = TextStyle(
+      fontSize: 13,
+      height: 1.6,
+      color: SonoraColors.text2,
+    );
+    Widget section(String title, List<String> lines) => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(title, style: SonoraType.section),
+              const SizedBox(height: 8),
+              ...lines.map(
+                (line) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text("· $line", style: body),
+                ),
+              ),
+            ],
+          ),
+        );
+    final content = <Widget>[
+      Text("使用手册", style: SonoraType.displayOf(20)),
+      const SizedBox(height: 4),
+      Text("从连接服务器到日常播放的简明指南。", style: body),
+      const Divider(height: 28),
+      section("一、连接音乐服务器", <String>[
+        "设置 → 服务器 → 选择 LMS，填写主机、端口、网页端口与账号，或指定凭据文件。",
+        "OpenSubsonic / Navidrome：点“添加服务器”，填写内网地址与账号；有外网地址时一并填写，App 会自动在内外网之间选择。",
+        "同一页面可切换曲库；切换后收藏、歌单与队列会按当前服务器分别显示。",
+      ]),
+      section("二、浏览与播放", <String>[
+        "曲库页支持网格/列表、艺术家/流派/年份/字母分组，点击封面进入专辑详情。",
+        "专辑详情里点曲目直接播放整张专辑；底部控制栏提供播放/暂停、上一首/下一首与进度拖动。",
+        "底部四个模式按钮依次为顺序播放、列表循环、单曲循环、随机播放；按钮高亮与服务器实际模式保持同步。",
+      ]),
+      section("三、收藏与自建歌单", <String>[
+        "曲目右键菜单选择“收藏到我的收藏”，爱心图标可取消收藏。",
+        "顶部爱心按钮进入收藏视图，可“播放全部”；收藏按服务器隔离，数量只统计当前服务器。",
+        "右上角歌单图标进入自建歌单：新建、重命名、删除、加歌/移歌，点曲目从该曲开始播放整单。",
+      ]),
+      section("四、播放队列与歌单下拉", <String>[
+        "右下角队列图标打开浮层，包含“播放队列”和“我的收藏”两个标签。",
+        "标签后的列表下拉按钮可从当前服务器的自建歌单选择一张，整体替换队列并从第一首播放。",
+        "浮层内可逐曲播放、收藏或移除；队列数量随当前曲库更新。",
+      ]),
+      section("五、资料刮削与信息面板", <String>[
+        "播放页可打开歌词、艺人、专辑、队列、曲目信息等面板；服务器已有资料时优先使用服务器数据。",
+        "服务器缺少歌手头像、艺人简介、专辑介绍或曲目资料时，点面板中的“联网补全”从豆瓣等公开来源刮削。",
+        "刮削结果按曲目/专辑缓存，不会覆盖服务器已有字段；离线时按钮不可用，已有资料仍可正常显示。",
+      ]),
+      section("六、设置、升级与日志", <String>[
+        "关于页显示版本、构建号、平台、支持的服务器与版权信息。",
+        "升级页可下载并校验主体/核心，安装前自动备份；升级前请关闭正在播放的音乐。",
+        "设置页右上角日志按钮可查看运行日志，排查连接、刮削与升级问题。",
+      ]),
+      section("七、常见问题", <String>[
+        "曲库一直转圈：先在设置页确认服务器可达；若使用代理或 VPN，请确认内网地址没有被代理接管。",
+        "歌单无法播放：确认歌单内曲目在服务器上有效；Sonora 会跳过没有可播放 ID 的条目。",
+        "资料不完整：服务器未提供时可用联网补全；豆瓣等站点改版或限流时会自动回退到其他公开来源。",
+      ]),
+    ];
+    return <Widget>[
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: content,
+          ),
+        ),
+      ),
+    ];
   }
 
   List<Widget> _aboutWidgets() {

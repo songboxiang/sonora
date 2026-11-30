@@ -57,6 +57,22 @@ List<PlayerInfo> parsePlayers(Map<String, dynamic> root) {
   }).toList();
 }
 
+/// LMS repeat values verified on a live 9.1.1 server: 1 = repeat one track,
+/// 2 = repeat whole playlist, 0 = off. This mapping is deliberately kept in
+/// one place so the UI and startup reconciliation cannot drift apart.
+PlayMode? parseLmsPlayMode(Map<String, dynamic> root) {
+  final r = lmsResult(root);
+  final repeat = int.tryParse((r["playlist repeat"] ?? "").toString());
+  final shuffle = int.tryParse((r["playlist shuffle"] ?? "").toString());
+  if (repeat == null || shuffle == null) return null;
+  if (shuffle == 1) return PlayMode.shuffle;
+  return switch (repeat) {
+    1 => PlayMode.loopOne,
+    2 => PlayMode.loopAll,
+    _ => PlayMode.sequential,
+  };
+}
+
 /// UI slider is linear 0..100; LMS mixer volume is perceptual 0..100.
 /// Matches legacy Sonora: slider = sqrt(lms/100)*100, inverse = x^2.
 int lmsToSlider(int raw) {
