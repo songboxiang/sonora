@@ -529,10 +529,25 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final index = startIndex < 0
         ? 0
         : (startIndex >= songs.length ? songs.length - 1 : startIndex);
-    if (_source == "navidrome") {
-      if (mounted) setState(() => _songs = List<SongInfo>.from(songs));
+    if (_activeLibrary == "navidrome") {
+      if (mounted) {
+        setState(() {
+          _songs = List<SongInfo>.from(songs);
+          _source = "navidrome";
+        });
+      }
       await _playSong(songs[index]);
       return;
+    }
+    // LMS path: make sure the mutable playback source really is LMS before
+    // applying the mode. After switching from OpenSubsonic it can still read
+    // "navidrome", which used to send repeat to the wrong backend and left the
+    // server on repeat-one, making saved playlists loop on one track.
+    if (_source != "lms" || _target == null || _playerId == null) {
+      await _connect();
+    }
+    if (_source != "lms") {
+      if (mounted) setState(() => _source = "lms");
     }
     final ids = songs.map((s) => s.id).where((id) => id.isNotEmpty).toList();
     if (ids.isEmpty) return;
@@ -654,6 +669,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void _log(String line) {
     final stamped =
         "${DateTime.now().toIso8601String().substring(11, 19)} $line";
+    // Mirror the log to disk synchronously so concurrent lines cannot
+    // interleave and corrupt the file. Failures never affect playback.
+    try {
+      final base = Platform.environment["HOME"] ?? ".";
+      final dir = Directory("$base/Library/Application Support/Sonora/Diagnostics");
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      final f = File("${dir.path}/session.log");
+      f.writeAsStringSync("$stamped\n", mode: FileMode.append);
+    } catch (_) {}
     if (Platform.environment["SONORA_AUTO_CONNECT"] == "1" ||
         Platform.environment["SONORA_AUTO_PLAY"] == "1" ||
         Platform.environment["SONORA_AUTO_UPDATE"] == "1" ||
@@ -2119,7 +2143,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Widget _progressSlider() {
-    final seekBlocked = _source == "navidrome" && !_navCacheReady;
+    final seekBlocked = _activeLibrary == "navidrome" && !_navCacheReady;
     final slider = SliderTheme(
       data: SliderTheme.of(context).copyWith(
         activeTrackColor: SonoraColors.primary,
@@ -3373,35 +3397,40 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (s.processingState == ProcessingState.completed &&
           !_autoAdvancing &&
           _songs.isNotEmpty) {
-        // Repeat-one is handled by just_audio and never reports completion.
-        if (_playMode == PlayMode.loopOne) return;
-        final current = _songs.indexOf(_currentSong ?? _songs.first);
-        final next = NavidromeQueue.nextIndex(
-          current: current,
-          length: _songs.length,
-          mode: _playMode,
-        );
-        if (next < 0) {
-          _log("顺序播放结束：队列已播完");
-          if (mounted) {
-            setState(() {
-              _status = _status.copyWith(
-                mode: "pause",
-                position: _status.duration,
-              );
-            });
-          }
-          return;
-        }
-        _autoAdvancing = true;
-        _log("当前曲目结束，自动播放下一首");
-        unawaited(
-          _playNavidromeSong(_songs[next]).whenComplete(() {
-            _autoAdvancing = false;
-          }),
-        );
+        unawaited(_advanceAfterCompletion());
       }
     });
+  }
+
+  /// Move to the next track after the current one finishes. Reused both by
+  /// the engine completion event and by a manual seek to the very end, which
+  /// AVPlayer may clamp without ever emitting a completion event.
+  Future<void> _advanceAfterCompletion() async {
+    if (_autoAdvancing || _songs.isEmpty || _source != "navidrome") return;
+    // Repeat-one is handled by just_audio and never reports completion.
+    if (_playMode == PlayMode.loopOne) return;
+    final current = _songs.indexOf(_currentSong ?? _songs.first);
+    final next = NavidromeQueue.nextIndex(
+      current: current,
+      length: _songs.length,
+      mode: _playMode,
+    );
+    if (next < 0) {
+      _log("顺序播放结束：队列已播完");
+      if (mounted) {
+        setState(() {
+          _status = _status.copyWith(
+            mode: "pause",
+            position: _status.duration,
+          );
+        });
+      }
+      return;
+    }
+    _autoAdvancing = true;
+    _log("当前曲目结束，自动播放下一首");
+    await _playNavidromeSong(_songs[next]);
+    _autoAdvancing = false;
   }
 
   Future<void> _playNavidromeSong(SongInfo song) async {
@@ -3594,7 +3623,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       // A local copy gives AVPlayer the full file and an accurate seektable.
       // Wait for it, then seek there instead of on the HTTP stream.
       await a.ensureLocalReady().timeout(
-        const Duration(seconds: 25),
+        const Duration(seconds: 120),
         onTimeout: () {},
       );
       if (a.usingLocalFile) {
@@ -3612,38 +3641,19 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             );
           });
         }
-        return;
-      }
-      final target = _navidromeTarget();
-      final song = _currentSong;
-      if (target == null || song == null) {
-        await a.seek(Duration(seconds: seconds));
-        if (mounted) {
-          setState(() => _status = _status.copyWith(position: a.position.inSeconds));
+        // Seeking to (or a hair before) the end can leave AVPlayer parked at
+        // the final frame without emitting completion. Advance explicitly so
+        // the slider never sits at 100% while audio is still hanging.
+        final dur = a.duration?.inSeconds ?? 0;
+        if (dur > 0 && seconds >= dur - 1) {
+          unawaited(_advanceAfterCompletion());
         }
         return;
       }
-      // Seeking an already streaming FLAC can make AVPlayer report the
-      // requested time while decoding from an earlier seek point. Reopen the
-      // URL with initialPosition so the full metadata/seektable is parsed
-      // before the engine positions itself.
-      final wasPlaying = a.isPlaying;
-      await a.playSong(
-        host: target.host,
-        auth: target.auth,
-        song: song,
-        initialPosition: Duration(seconds: seconds),
-        cacheKey: _currentCacheKey,
-      );
-      if (!wasPlaying) await a.pause();
-      // Let the engine settle before trusting its position: a seek can
-      // briefly report the requested time and then correct itself.
-      await Future.delayed(const Duration(milliseconds: 350));
-      _log(
-        "Navidrome seek 目标 ${seconds}s，引擎实际 "
-        "${a.position.inSeconds}s / ${a.duration?.inSeconds ?? -1}s",
-      );
-      // Trust the engine after the reopen instead of the slider value.
+      // No local copy: an HTTP-stream seek reports the requested time while
+      // decoding from an earlier seek point. Refuse it rather than showing a
+      // progress bar that has reached the end while audio is still playing.
+      _log("Navidrome seek 跳过：本地副本尚未就绪，无法精确定位");
       if (mounted) {
         setState(() {
           _status = _navStatus(
@@ -4723,7 +4733,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     setState(() => _playMode = mode);
     _settings.playMode = mode.name;
     unawaited(_saveSettings());
-    if (_source == "navidrome") {
+    if (_activeLibrary == "navidrome" && _source == "navidrome") {
       final a = _audio;
       if (a != null) {
         // One URL at a time: LoopMode.all/shuffle would just repeat that URL.

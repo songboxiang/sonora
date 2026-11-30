@@ -1,5 +1,13 @@
 # 发布说明
 
+## 2.14.2+40
+
+- 修复 LMS 模式从 OpenSubsonic 切换后播放自建歌单不切歌的问题：播放路径原来以可变的 `_source` 判断后端，切换服务器后它仍是 `navidrome`，导致播放模式被发往错误后端、LMS 停留在单曲循环。现改为按持久化的 `activeLibrary` 判断并在播放前确保 source/连接状态一致。
+- 修复 Navidrome 拖进度条到底后歌曲仍挂在结尾的问题：本地副本就绪前不再用不精确的网络流 seek（实测局域网缓存约 0.3 MB/s、单曲约 90 秒），改为继续等待本地文件（上限 120 秒）；拖到接近结尾时主动推进下一首，不再依赖可能被 AVPlayer 吞掉的 completion 事件。
+- 新增会话日志落盘：运行日志同步写入 `~/Library/Application Support/Sonora/Diagnostics/session.log`，便于复现问题后直接取证。
+
+真机诊断结论（本版验证）：LMS 服务端 `playlistcontrol cmd:load track_id:a,b`、`playlist jump +1`、repeat=2 列表循环均正常，seek 到结尾后 5 秒内自动从第 1 首推进到第 2 首；因此问题在客户端状态而非服务端。Navidrome 慢速网络下的 HTTP 流 seek 无法精确定位，必须依赖本地缓存。
+
 ## 2.14.1+39
 
 - 修复 LMS 模式下自建歌单一直单曲循环、无法按顺序切歌的问题：连接服务器时不再让服务器上一次遗留的 repeat 值覆盖并持久化用户保存的播放偏好，改为把应用当前模式推送到服务器；每次加载自建歌单/收藏队列前重新应用当前播放模式，确保多首曲目按顺序播放。
