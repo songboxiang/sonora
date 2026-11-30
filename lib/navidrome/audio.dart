@@ -38,10 +38,11 @@ class NavidromeAudio {
     required String host,
     required SubsonicAuth auth,
     required SongInfo song,
+    Duration? initialPosition,
   }) async {
     final url = streamUrl(host: host, auth: auth, songId: song.id);
     _log("stream ${url.replaceFirst(RegExp(r"t=[^&]+"), "t=<hidden>")}");
-    final d = await _player.setUrl(url);
+    final d = await _player.setUrl(url, initialPosition: initialPosition);
     _log("loaded ${song.title} duration=${d?.inSeconds ?? -1}s");
     // On headless VMs AVAudioSession may never report a device; do not let
     // that block the control path. Playback errors still surface via streams.

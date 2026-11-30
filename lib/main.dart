@@ -3061,12 +3061,51 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _seek(int seconds) async {
+    if (_source == "navidrome") {
+      final a = _audio;
+      if (a == null) return;
+      final target = _navidromeTarget();
+      final song = _currentSong;
+      if (target == null || song == null) {
+        await a.seek(Duration(seconds: seconds));
+        if (mounted) {
+          setState(() => _status = _status.copyWith(position: a.position.inSeconds));
+        }
+        return;
+      }
+      // Seeking an already streaming FLAC can make AVPlayer report the
+      // requested time while decoding from an earlier seek point. Reopen the
+      // URL with initialPosition so the full metadata/seektable is parsed
+      // before the engine positions itself.
+      final wasPlaying = a.isPlaying;
+      await a.playSong(
+        host: target.host,
+        auth: target.auth,
+        song: song,
+        initialPosition: Duration(seconds: seconds),
+      );
+      if (!wasPlaying) await a.pause();
+      // Let the engine settle before trusting its position: a seek can
+      // briefly report the requested time and then correct itself.
+      await Future.delayed(const Duration(milliseconds: 350));
+      _log(
+        "Navidrome seek 目标 ${seconds}s，引擎实际 "
+        "${a.position.inSeconds}s / ${a.duration?.inSeconds ?? -1}s",
+      );
+      // Trust the engine after the reopen instead of the slider value.
+      if (mounted) {
+        setState(() {
+          _status = _navStatus(
+            position: a.position.inSeconds,
+            duration: a.duration?.inSeconds,
+            playing: a.isPlaying,
+          );
+        });
+      }
+      return;
+    }
     if (mounted) {
       setState(() => _status = _status.copyWith(position: seconds));
-    }
-    if (_source == "navidrome") {
-      await _audio?.seek(Duration(seconds: seconds));
-      return;
     }
     await _command(lmsSeekCommand(seconds), "跳转");
   }
