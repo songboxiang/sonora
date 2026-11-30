@@ -441,7 +441,8 @@ List<String> lmsLoadTracksCommand(
   ];
 }
 
-/// repeat: 0 off, 1 all, 2 single. shuffle: 0 off, 1 on.
+/// LMS repeat: 0 off, 1 repeat current track, 2 repeat whole playlist.
+/// shuffle: 0 off, 1 on. Verified against the LMS CLI documentation.
 List<List<String>> lmsModeCommands(int repeat, int shuffle) =>
     <List<String>>[
       <String>["playlist", "repeat", repeat.toString()],

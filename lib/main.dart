@@ -544,6 +544,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         _currentSong = songs[index];
       });
     }
+    // Re-apply the visible mode before replacing the queue. A stale repeat
+    // value on the server would otherwise loop the first track forever.
+    await _setPlayMode(_playMode);
+    _log("播放队列：${songs.length} 首，模式 ${_playMode.label}");
     await _command(
       lmsLoadTracksCommand(ids, playIndex: serverIndex < 0 ? 0 : serverIndex),
       "播放列表 ${songs.length} 首",
@@ -3274,30 +3278,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       final chosen = ours.isNotEmpty ? ours.first : online.first;
       _playerId = chosen.id;
       _log("播放器：${chosen.name} (${chosen.id})");
-      // The saved mode may be older than a mode set from the web UI or a
-      // previous session. Read the server first; adopt an explicit server
-      // mode so the highlighted button always matches what LMS actually does.
-      // When the server is at its default, push the saved preference instead.
-      final modeRoot = await lmsRpc(
-        target,
-        <dynamic>[chosen.id, <dynamic>["status", 0, 1]],
-        quiet: true,
-        onError: (m) => _log("播放模式状态 $m"),
-      );
-      final serverMode = modeRoot == null ? null : parseLmsPlayMode(modeRoot);
-      final explicitServerMode = serverMode != null &&
-          serverMode != PlayMode.sequential;
-      if (explicitServerMode) {
-        if (serverMode != _playMode) {
-          if (!mounted) return;
-          setState(() => _playMode = serverMode);
-          _settings.playMode = serverMode.name;
-          unawaited(_saveSettings());
-        }
-        _log("播放模式已与服务器同步：${serverMode.label}");
-      } else {
-        unawaited(_setPlayMode(_playMode));
-      }
+      // The saved preference is authoritative for this player. A repeat value
+      // left on the server by a previous session or the web UI must not
+      // silently turn every multi-track playlist into repeat-one. Push our
+      // mode so the highlighted button and the server always agree.
+      unawaited(_setPlayMode(_playMode));
       _timer?.cancel();
       _timer = Timer.periodic(
         const Duration(seconds: 2),
