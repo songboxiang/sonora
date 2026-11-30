@@ -46,53 +46,87 @@ void main() {
     expect(find.byTooltip("播放队列"), findsWidgets);
     expect(find.text("连接"), findsNothing);
     expect(find.text("升级"), findsNothing);
-    expect(find.byTooltip("设置（服务器与升级）"), findsOneWidget);
+    expect(find.byTooltip("设置"), findsOneWidget);
     await settle(tester);
   });
 
-  testWidgets("设置页包含服务器配置与升级", (tester) async {
+  Future<void> openSettingsViaMenu(WidgetTester tester, String entry) async {
+    await tester.tap(find.byTooltip("设置"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(entry));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("设置下拉菜单直达服务器页", (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.byTooltip("设置（服务器与升级）"));
+    await tester.tap(find.byTooltip("设置"));
+    await tester.pumpAndSettle();
+    expect(find.text("服务器"), findsOneWidget);
+    expect(find.text("缓存"), findsOneWidget);
+    expect(find.text("关于 · 检查更新"), findsOneWidget);
+    expect(find.text("帮助"), findsOneWidget);
+
+    await tester.tap(find.text("服务器"));
     await tester.pumpAndSettle();
     expect(find.text("设置"), findsWidgets);
-    expect(find.text("服务器"), findsWidgets);
-    expect(find.text("升级"), findsWidgets);
-    expect(find.text("音乐服务器"), findsOneWidget);
+    expect(find.text("LMS 音乐服务器"), findsOneWidget);
+    expect(find.text("Subsonic REST 服务器"), findsOneWidget);
     expect(find.text("我的 LMS 服务器"), findsWidgets);
     expect(find.text("我的音乐服务器"), findsWidgets);
     expect(find.text("添加服务器"), findsOneWidget);
-
-    await tester.tap(find.text("修改").first);
-    await tester.pumpAndSettle();
-    expect(find.text("服务器配置"), findsOneWidget);
     expect(find.text("扫描设备"), findsOneWidget);
     expect(find.textContaining("设备显示名称"), findsOneWidget);
     expect(find.text("参数配置"), findsOneWidget);
     expect(find.text("连接并自动拉起核心"), findsOneWidget);
     expect(find.text("保存配置"), findsOneWidget);
+    await settle(tester);
+  });
 
-    await tester.tap(find.text("升级").last);
-    await tester.pumpAndSettle();
+  testWidgets("升级与检查更新位于关于页", (tester) async {
+    await pumpApp(tester);
+    await openSettingsViaMenu(tester, "关于 · 检查更新");
     for (final label in [
+      "版本：",
+      "构建：",
+      "版权",
+      "致谢",
+      "升级与更新",
       "下载并校验主体",
       "安装替换主体",
       "下载并校验核心",
       "安装替换核心",
+      "重新检查版本",
     ]) {
-      expect(find.text(label), findsOneWidget);
+      expect(find.text(label), findsWidgets);
     }
-    await tester.tap(find.text("关于").last);
-    await tester.pumpAndSettle();
-    expect(find.text("版本："), findsOneWidget);
-    expect(find.text("构建："), findsOneWidget);
-    expect(find.text("版权"), findsOneWidget);
-    expect(find.text("致谢"), findsOneWidget);
     expect(find.textContaining("© 2026 Sonora"), findsOneWidget);
     await tester.tap(find.text("帮助").last);
     await tester.pumpAndSettle();
     expect(find.text("使用手册"), findsOneWidget);
     expect(find.textContaining("一、连接音乐服务器"), findsOneWidget);
     expect(find.textContaining("资料刮削"), findsWidgets);
+    await settle(tester);
+  });
+
+  testWidgets("添加服务器先选类型再填写对应表单", (tester) async {
+    await pumpApp(tester);
+    await openSettingsViaMenu(tester, "服务器");
+    await tester.tap(find.text("添加服务器"));
+    await tester.pumpAndSettle();
+    expect(find.text("选择服务器类型"), findsOneWidget);
+    expect(find.text("Navidrome / OpenSubsonic REST · 应用内播放"), findsOneWidget);
+
+    await tester.tap(
+      find.text("Lyrion / Logitech Media Server · squeezelite 播放"),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining("添加LMS 音乐服务器"), findsOneWidget);
+    expect(find.text("JSON-RPC 端口"), findsWidgets);
+    expect(find.text("slimproto 端口"), findsWidgets);
+    expect(find.text("测试连接"), findsOneWidget);
+    expect(find.text("保存"), findsOneWidget);
+    await tester.tap(find.text("取消").last);
+    await tester.pumpAndSettle();
     await settle(tester);
   });
 
@@ -298,18 +332,18 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await settle(tester);
   });
 
-  testWidgets("设置页提供音频缓存容量与立即清理", (tester) async {
+  testWidgets("设置页提供音频缓存容量、预缓存与立即清理", (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.byTooltip("设置（服务器与升级）"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("缓存").last);
-    await tester.pumpAndSettle();
+    await openSettingsViaMenu(tester, "缓存");
     expect(find.text("音频缓存"), findsOneWidget);
     expect(find.text("容量上限"), findsWidgets);
     expect(find.text("过期周期"), findsWidgets);
+    expect(find.text("自动预缓存后续曲目"), findsOneWidget);
+    expect(find.text("预缓存数量"), findsOneWidget);
     expect(find.text("立即清理缓存"), findsOneWidget);
     expect(find.text("512 MB"), findsWidgets);
     expect(find.text("7 天"), findsWidgets);
+    expect(find.text("2 首"), findsWidgets);
     await settle(tester);
   });
 

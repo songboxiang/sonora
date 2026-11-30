@@ -267,6 +267,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// Right-hand playback panel: lyrics (default) or track information.
   NavidromeAudio? _audio;
   late final NavidromeCache _audioCache;
+  bool _prefetching = false;
   bool _navCacheReady = false;
   String _currentCacheKey = "";
   bool _audioSubscribed = false;
@@ -978,42 +979,70 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   List<Widget> _serverListWidgets() {
     final items = <Widget>[
-      Card(
-        child: ListTile(
-          selected: _selectedServerKey == "lms",
-          leading: const Icon(Icons.dns_outlined),
-          title: Text(_settings.lmsName),
-          subtitle: Text(
-            "${_settings.lmsHost}:${_settings.lmsPort} · $_lmsVersion",
-          ),
-          trailing: Wrap(
-            spacing: 4,
-            children: <Widget>[
-              if (_activeLibrary != "lms")
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => unawaited(() async {
-                          try {
-                            await _switchLibrary("lms");
-                          } finally {
-                            final nav = _settingsScaffoldKey.currentContext;
-                            if (nav != null && nav.mounted) {
-                              Navigator.of(nav).pop();
+      const Text("LMS 音乐服务器", style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+    ];
+    for (final lms in _settings.lmsServers) {
+      final active =
+          _settings.activeLmsId == lms.id && _activeLibrary == "lms";
+      items.add(
+        Card(
+          child: ListTile(
+            selected: _selectedServerKey == "lms" && _settings.activeLmsId == lms.id,
+            leading: const Icon(Icons.dns_outlined),
+            title: Text(lms.name),
+            subtitle: Text(
+              lms.host.isEmpty
+                  ? "未设置地址"
+                  : "${lms.host}:${lms.port} · ${active ? _lmsVersion : "未选中"}",
+            ),
+            trailing: Wrap(
+              spacing: 4,
+              children: <Widget>[
+                if (active)
+                  const Icon(Icons.check_circle, color: Colors.indigo)
+                else
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => unawaited(() async {
+                            try {
+                              await _switchLmsServer(lms.id);
+                            } finally {
+                              final nav = _settingsScaffoldKey.currentContext;
+                              if (nav != null && nav.mounted) {
+                                Navigator.of(nav).pop();
+                              }
                             }
-                          }
-                        }()),
-                  child: const Text("切换"),
+                          }()),
+                    child: const Text("切换"),
+                  ),
+                TextButton(
+                  onPressed: () =>
+                      unawaited(_showServerEditor(editKey: "lms:${lms.id}")),
+                  child: const Text("修改"),
                 ),
-              TextButton(
-                onPressed: () => unawaited(_selectServerConfig("lms")),
-                child: const Text("修改"),
-              ),
-            ],
+                IconButton(
+                  tooltip: "删除服务器",
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _settings.lmsServers.length <= 1
+                      ? null
+                      : () => unawaited(_deleteLmsServer(lms.id)),
+                ),
+              ],
+            ),
           ),
         ),
+      );
+    }
+    items.add(const SizedBox(height: 8));
+    items.add(
+      const Text(
+        "Subsonic REST 服务器",
+        style: TextStyle(fontWeight: FontWeight.bold),
       ),
-    ];
+    );
+    items.add(const SizedBox(height: 6));
     for (final server in _settings.servers) {
       final active =
           _settings.activeServerId == server.id &&
@@ -1032,9 +1061,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             trailing: Wrap(
               spacing: 4,
               children: <Widget>[
-                if (active && _selectedServerKey != server.id)
-                  const Icon(Icons.check_circle, color: Colors.indigo),
-                if (!active)
+                if (active)
+                  const Icon(Icons.check_circle, color: Colors.indigo)
+                else
                   TextButton(
                     onPressed: _busy
                         ? null
@@ -1051,7 +1080,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     child: const Text("切换"),
                   ),
                 TextButton(
-                  onPressed: () => unawaited(_selectServerConfig(server.id)),
+                  onPressed: () => unawaited(
+                    _showServerEditor(editKey: "subsonic:${server.id}"),
+                  ),
                   child: const Text("修改"),
                 ),
                 IconButton(
@@ -1069,34 +1100,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
     items.add(
       OutlinedButton.icon(
-        onPressed: _addServer,
+        onPressed: () => unawaited(_showServerEditor()),
         icon: const Icon(Icons.add),
         label: const Text("添加服务器"),
       ),
     );
     return items;
-  }
-
-  Future<void> _selectServerConfig(String key) async {
-    if (key != "lms" && _selectedServerKey != "lms") {
-      _syncActiveServerFromControllers();
-    }
-    if (key == "lms") {
-      if (mounted) setState(() => _selectedServerKey = "lms");
-      return;
-    }
-    final server = _settings.servers.firstWhere(
-      (item) => item.id == key,
-      orElse: () => _settings.servers.first,
-    );
-    if (mounted) {
-      setState(() => _selectedServerKey = server.id);
-    } else {
-      _selectedServerKey = server.id;
-    }
-    _loadActiveServerIntoControllers();
-    await _saveSettings();
-    _settingsRevision.value++;
   }
 
   Future<void> _testNavConnection() async {
@@ -2397,32 +2406,465 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
   }
 
-  void _addServer() {
+  Future<String?> _pickServerType() async {
+    if (!mounted) return null;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: SonoraColors.surface,
+        title: Text("添加服务器", style: SonoraType.displayOf(17)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text(
+              "选择服务器类型",
+              style: TextStyle(fontSize: 12, color: SonoraColors.text3),
+            ),
+            const SizedBox(height: 10),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.dns_outlined),
+                title: Text(
+                  serverTypeTitles[SonoraServerType.lms] ?? "LMS 音乐服务器",
+                ),
+                subtitle: const Text(
+                  "Lyrion / Logitech Media Server · squeezelite 播放",
+                  style: TextStyle(fontSize: 11),
+                ),
+                onTap: () => Navigator.of(context).pop(SonoraServerType.lms),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.cloud_outlined),
+                title: Text(
+                  serverTypeTitles[SonoraServerType.subsonic] ??
+                      "Subsonic REST 服务器",
+                ),
+                subtitle: const Text(
+                  "Navidrome / OpenSubsonic REST · 应用内播放",
+                  style: TextStyle(fontSize: 11),
+                ),
+                onTap: () =>
+                    Navigator.of(context).pop(SonoraServerType.subsonic),
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text("取消"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  TextField _draftField(
+    String label,
+    TextEditingController controller, {
+    bool obscure = false,
+  }) {
+    return TextField(
+      controller: controller,
+      obscureText: obscure,
+      decoration: InputDecoration(labelText: label, isDense: true),
+    );
+  }
+
+  Future<String> _testServerDraft({
+    required String type,
+    required TextEditingController name,
+    required TextEditingController host,
+    required TextEditingController port,
+    required TextEditingController slim,
+    required TextEditingController user,
+    required TextEditingController pass,
+    required TextEditingController creds,
+    required TextEditingController external,
+  }) async {
+    if (type == SonoraServerType.lms) {
+      final target = LmsTarget(
+        host: host.text.trim(),
+        port: int.tryParse(port.text.trim()) ?? 9000,
+        slimPort: int.tryParse(slim.text.trim()) ?? 3483,
+        user: user.text.trim().isEmpty ? null : user.text.trim(),
+        pass: pass.text.isEmpty ? null : pass.text,
+      );
+      final info = await probeLms(target, onError: (_) {});
+      if (info.reachable) {
+        return "连接成功 · ${info.version.isEmpty ? "版本未知" : info.version}";
+      }
+      return "连接失败 · ${info.error ?? "请检查地址与端口"}";
+    }
+
+    var u = user.text.trim();
+    var pw = pass.text;
+    if ((u.isEmpty || pw.isEmpty) && creds.text.trim().isNotEmpty) {
+      final c = readCreds(creds.text.trim());
+      u = c["user"] ?? c["lms_user"] ?? "";
+      pw = c["password"] ?? c["pass"] ?? "";
+    }
+    if (u.isEmpty || pw.isEmpty) return "凭证不完整，请填写账号密码或凭证路径";
+    final address = host.text.trim().isNotEmpty
+        ? host.text.trim()
+        : external.text.trim();
+    if (address.isEmpty) return "请先填写服务器地址";
+    final info = await probeNavidrome(
+      NavidromeTarget(
+        host: address,
+        auth: SubsonicAuth(
+          user: u,
+          password: pw,
+          salt: DateTime.now().microsecondsSinceEpoch.toString(),
+        ),
+      ),
+      onError: (_) {},
+    );
+    if (info.reachable) {
+      return "连接成功 · ${info.version.isEmpty ? "版本未知" : info.version}";
+    }
+    return "连接失败 · ${info.error ?? "请检查地址与账号"}";
+  }
+
+  void _applyLmsToControllers(LmsServer server) {
+    _lmsNameCtrl.text = server.name;
+    _host.text = server.host;
+    _port.text = server.port;
+    _slim.text = server.slimPort;
+    _user.text = server.user;
+    _pass.text = server.password;
+    _lmsCreds.text = server.credsPath;
+  }
+
+  void _syncActiveLmsFromControllers() {
+    var index = _settings.lmsServers.indexWhere(
+      (s) => s.id == _settings.activeLmsId,
+    );
+    if (index < 0) {
+      _settings.lmsServers.add(
+        LmsServer(
+          id: _settings.activeLmsId,
+          name: _lmsNameCtrl.text.trim(),
+          host: _host.text.trim(),
+        ),
+      );
+      index = _settings.lmsServers.length - 1;
+    }
+    final old = _settings.lmsServers[index];
+    final host = _host.text.trim();
+    // Never erase an existing address from an unloaded controller.
+    if (host.isEmpty && old.host.isNotEmpty) return;
+    final name = _lmsNameCtrl.text.trim().isEmpty
+        ? "我的 LMS 服务器"
+        : _lmsNameCtrl.text.trim();
+    _settings.lmsServers[index] = old.copyWith(
+      name: name,
+      host: host,
+      port: _port.text.trim(),
+      slimPort: _slim.text.trim(),
+      user: _user.text.trim(),
+      password: _pass.text,
+      credsPath: _lmsCreds.text.trim(),
+    );
+  }
+
+  Future<void> _showServerEditor({String? editKey}) async {
+    String? type;
+    String? editingId;
+    if (editKey != null) {
+      final cut = editKey.indexOf(":");
+      if (cut > 0) {
+        type = editKey.substring(0, cut);
+        editingId = editKey.substring(cut + 1);
+      }
+    } else {
+      type = await _pickServerType();
+    }
+    if (type != SonoraServerType.lms &&
+        type != SonoraServerType.subsonic) {
+      return;
+    }
+    if (!mounted) return;
+
+    final lms = type == SonoraServerType.lms && editingId != null
+        ? _settings.lmsServers.firstWhere(
+            (s) => s.id == editingId,
+            orElse: () => _settings.lmsServers.first,
+          )
+        : null;
+    final sub = type == SonoraServerType.subsonic && editingId != null
+        ? _settings.servers.firstWhere(
+            (s) => s.id == editingId,
+            orElse: () => _settings.servers.first,
+          )
+        : null;
+
+    final nameCtrl = TextEditingController(
+      text: lms?.name ?? sub?.name ?? "我的音乐服务器",
+    );
+    final hostCtrl = TextEditingController(
+      text: type == SonoraServerType.lms
+          ? (lms?.host ?? "192.168.199.2")
+          : (sub?.host ?? ""),
+    );
+    final portCtrl = TextEditingController(
+      text: lms?.port ?? "9000",
+    );
+    final slimCtrl = TextEditingController(
+      text: lms?.slimPort ?? "3483",
+    );
+    final userCtrl = TextEditingController(
+      text: type == SonoraServerType.lms ? (lms?.user ?? "") : (sub?.user ?? ""),
+    );
+    final passCtrl = TextEditingController(
+      text: type == SonoraServerType.lms
+          ? (lms?.password ?? "")
+          : (sub?.password ?? ""),
+    );
+    final credsCtrl = TextEditingController(
+      text: type == SonoraServerType.lms
+          ? (lms?.credsPath ?? "")
+          : (sub?.credsPath ?? ""),
+    );
+    final externalCtrl = TextEditingController(text: sub?.externalHost ?? "");
+    final status = ValueNotifier<String>("");
+    final testing = ValueNotifier<bool>(false);
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: SonoraColors.surface,
+        title: Text(
+          "${editingId == null ? "添加" : "修改"}${serverTypeTitles[type] ?? "服务器"}",
+          style: SonoraType.displayOf(17),
+        ),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _draftField("服务器名称", nameCtrl),
+                const SizedBox(height: 8),
+                if (type == SonoraServerType.lms) ...<Widget>[
+                  _draftField("主机（IP 或域名）", hostCtrl),
+                  const SizedBox(height: 8),
+                  _draftField("JSON-RPC 端口", portCtrl),
+                  const SizedBox(height: 8),
+                  _draftField("slimproto 端口", slimCtrl),
+                  const SizedBox(height: 8),
+                ] else ...<Widget>[
+                  _draftField("内网地址（IP:端口）", hostCtrl),
+                  const SizedBox(height: 8),
+                  _draftField("外网地址（域名，可选）", externalCtrl),
+                  const SizedBox(height: 8),
+                ],
+                _draftField("账号", userCtrl),
+                const SizedBox(height: 8),
+                _draftField("密码", passCtrl, obscure: true),
+                const SizedBox(height: 8),
+                _draftField(
+                  type == SonoraServerType.lms
+                      ? "旧配置路径（只读导入，可选）"
+                      : "凭证路径（账号密码为空时读取）",
+                  credsCtrl,
+                ),
+                const SizedBox(height: 10),
+                ValueListenableBuilder<String>(
+                  valueListenable: status,
+                  builder: (context, text, _) => Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: text.startsWith("连接成功")
+                          ? Colors.green.shade700
+                          : SonoraColors.text3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text("取消"),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: testing,
+            builder: (context, busy, _) => TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      testing.value = true;
+                      status.value = "正在测试连接…";
+                      final text = await _testServerDraft(
+                        type: type!,
+                        name: nameCtrl,
+                        host: hostCtrl,
+                        port: portCtrl,
+                        slim: slimCtrl,
+                        user: userCtrl,
+                        pass: passCtrl,
+                        creds: credsCtrl,
+                        external: externalCtrl,
+                      );
+                      testing.value = false;
+                      status.value = text;
+                      _log("测试 $type 服务器：$text");
+                    },
+              child: const Text("测试连接"),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text("保存"),
+          ),
+        ],
+      ),
+    );
+    if (saved != true || !mounted) return;
+
     _syncActiveServerFromControllers();
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
-    final created = OpenSubsonicServer(
+    _syncActiveLmsFromControllers();
+    final id = editingId ?? DateTime.now().microsecondsSinceEpoch.toString();
+    if (type == SonoraServerType.lms) {
+      final draft = LmsServer(
+        id: id,
+        name: nameCtrl.text.trim().isEmpty ? "我的 LMS 服务器" : nameCtrl.text.trim(),
+        host: hostCtrl.text.trim(),
+        port: portCtrl.text.trim(),
+        slimPort: slimCtrl.text.trim(),
+        user: userCtrl.text.trim(),
+        password: passCtrl.text,
+        credsPath: credsCtrl.text.trim(),
+      );
+      final i = _settings.lmsServers.indexWhere((s) => s.id == id);
+      setState(() {
+        if (i >= 0) {
+          _settings.lmsServers[i] = draft;
+        } else {
+          _settings.lmsServers.add(draft);
+        }
+        _settings.activeLmsId = id;
+        _selectedServerKey = "lms";
+        _applyLmsToControllers(draft);
+      });
+      await _saveSettings();
+      _settingsRevision.value++;
+      if (_activeLibrary == "lms") {
+        await _connect();
+        await _loadLmsAlbums(force: true);
+      } else {
+        await _switchLibrary("lms");
+      }
+      _log("${editingId == null ? "添加" : "修改"} LMS 服务器：${draft.name}");
+    } else {
+
+    final draft = OpenSubsonicServer(
       id: id,
-      name: "新服务器 ${_settings.servers.length + 1}",
-      host: _navHost.text.trim(),
-      externalHost: _navExternalHost.text.trim(),
-      user: _navUser.text.trim(),
-      password: _navPass.text,
-      credsPath: _navCreds.text.trim(),
+      name: nameCtrl.text.trim().isEmpty ? "我的音乐服务器" : nameCtrl.text.trim(),
+      host: hostCtrl.text.trim(),
+      externalHost: externalCtrl.text.trim(),
+      user: userCtrl.text.trim(),
+      password: passCtrl.text,
+      credsPath: credsCtrl.text.trim(),
+    );
+    final i = _settings.servers.indexWhere((s) => s.id == id);
+    setState(() {
+      if (i >= 0) {
+        _settings.servers[i] = draft;
+      } else {
+        _settings.servers.add(draft);
+      }
+      _settings.activeServerId = id;
+      _selectedServerKey = id;
+    });
+    _navResolvedHost = "";
+    _navResolvedServerId = "";
+    _navLastProbe = null;
+    _loadActiveServerIntoControllers();
+    await _saveSettings();
+    await _switchServer(id);
+    _settingsRevision.value++;
+    _log("${editingId == null ? "添加" : "修改"} Subsonic REST 服务器：${draft.name}");
+    }
+
+    for (final c in <TextEditingController>[
+      nameCtrl,
+      hostCtrl,
+      portCtrl,
+      slimCtrl,
+      userCtrl,
+      passCtrl,
+      credsCtrl,
+      externalCtrl,
+    ]) {
+      c.dispose();
+    }
+    status.dispose();
+    testing.dispose();
+  }
+
+  Future<void> _switchLmsServer(String id) async {
+    _syncActiveLmsFromControllers();
+    final wanted = _settings.lmsServers.firstWhere(
+      (s) => s.id == id,
+      orElse: () => _settings.lmsServers.first,
     );
     if (mounted) {
       setState(() {
-        _settings.servers.add(created);
-        _settings.activeServerId = id;
-        _selectedServerKey = id;
+        _settings.activeLmsId = wanted.id;
+        _selectedServerKey = "lms";
       });
     } else {
-      _settings.servers.add(created);
-      _settings.activeServerId = id;
-      _selectedServerKey = id;
+      _settings.activeLmsId = wanted.id;
+      _selectedServerKey = "lms";
     }
-    _loadActiveServerIntoControllers();
+    _applyLmsToControllers(wanted);
+    await _saveSettings();
     _settingsRevision.value++;
-    _log("已添加服务器，请修改名称与地址后保存");
+    if (_activeLibrary == "lms") {
+      await _stopCore();
+      await _connect();
+      await _loadLmsAlbums(force: true);
+    } else {
+      await _switchLibrary("lms");
+    }
+    _log("已切换到 LMS 服务器：${wanted.name}");
+  }
+
+  Future<void> _deleteLmsServer(String id) async {
+    if (_settings.lmsServers.length <= 1) {
+      _log("至少保留一台 LMS 服务器");
+      return;
+    }
+    _syncActiveLmsFromControllers();
+    final removed = _settings.lmsServers.firstWhere(
+      (s) => s.id == id,
+      orElse: () => _settings.lmsServers.first,
+    );
+    setState(() {
+      _settings.lmsServers.removeWhere((s) => s.id == id);
+      if (_settings.activeLmsId == id) {
+        _settings.activeLmsId = _settings.lmsServers.first.id;
+      }
+      _selectedServerKey = "lms";
+    });
+    _applyLmsToControllers(_settings.activeLms ?? _settings.lmsServers.first);
+    await _saveSettings();
+    if (_activeLibrary == "lms") {
+      await _stopCore();
+      await _connect();
+      await _loadLmsAlbums(force: true);
+    }
+    _settingsRevision.value++;
+    _log("已删除 LMS 服务器：${removed.name}");
   }
 
   Future<void> _deleteServer(String id) async {
@@ -2463,6 +2905,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Future<void> _saveSettings() async {
     _coreParams = _collectParamsFromFields();
     _syncActiveServerFromControllers();
+    _syncActiveLmsFromControllers();
     _settings
       ..lmsName = _lmsNameCtrl.text.trim().isEmpty
           ? "我的 LMS 服务器"
@@ -3025,8 +3468,62 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         cacheKey: _currentCacheKey,
       );
       await _audio!.setVolume(_volume / 100.0);
+      unawaited(_prefetchUpcoming());
     } catch (e) {
       _log("OpenSubsonic 播放失败 ${e.toString().split('\n').first}");
+    }
+  }
+
+  /// Warm the next few tracks after the current one has its local copy.
+  ///
+  /// Waiting for the current cache avoids competing for LAN bandwidth while
+  /// the playing track is still downloading. Capacity is checked first so
+  /// prefetch never pushes the cache past its configured limit.
+  Future<void> _prefetchUpcoming() async {
+    if (!_settings.prefetchEnabled || _source != "navidrome" || _prefetching) {
+      return;
+    }
+    final target = _navidromeTarget();
+    if (target == null) return;
+    final count = _settings.prefetchCount.clamp(0, 5);
+    if (count == 0) return;
+    final index = _songs.indexWhere((s) => s.id == _currentSong?.id);
+    if (index < 0) return;
+    final upcoming = _songs.skip(index + 1).take(count).toList();
+    if (upcoming.isEmpty) return;
+
+    final stats = await _audioCache.stats();
+    final maxBytes = _settings.cacheMaxMb * 1024 * 1024;
+    if (!cacheHasRoom(
+      totalBytes: stats.totalBytes,
+      maxBytes: maxBytes,
+      neededBytes: estimatedTrackBytes * upcoming.length,
+    )) {
+      _log("缓存余量不足，跳过预缓存 ${upcoming.length} 首");
+      return;
+    }
+
+    _prefetching = true;
+    try {
+      await _audio?.ensureLocalReady();
+      for (final song in upcoming) {
+        if (!mounted || _source != "navidrome") break;
+        final key = "${_settings.activeServerId}:${song.id}";
+        if (_audioCache.existingPath(key) != null) continue;
+        final url = NavidromeAudio.streamUrl(
+          host: target.host,
+          auth: target.auth,
+          songId: song.id,
+        );
+        final path = await _audioCache.prefetch(
+          url: url,
+          key: key,
+          keepPath: _audio?.localPath,
+        );
+        if (path != null) _log("已预缓存下一首：${song.title}");
+      }
+    } finally {
+      _prefetching = false;
     }
   }
 
@@ -5512,16 +6009,18 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
-  Widget _settingsScreen() {
+  Widget _settingsScreen({int initialTab = 0}) {
     return ValueListenableBuilder<int>(
       valueListenable: _settingsRevision,
-      builder: (context, revision, _) => _settingsScreenBody(),
+      builder: (context, revision, _) =>
+          _settingsScreenBody(initialTab: initialTab),
     );
   }
 
-  Widget _settingsScreenBody() {
+  Widget _settingsScreenBody({int initialTab = 0}) {
     return DefaultTabController(
-      length: 5,
+      length: 4,
+      initialIndex: initialTab < 0 ? 0 : (initialTab > 3 ? 3 : initialTab),
       child: Scaffold(
         key: _settingsScaffoldKey,
         appBar: AppBar(
@@ -5532,7 +6031,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           bottom: const TabBar(
             tabs: <Widget>[
               Tab(text: "服务器"),
-              Tab(text: "升级"),
               Tab(text: "缓存"),
               Tab(text: "关于"),
               Tab(text: "帮助"),
@@ -5554,13 +6052,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: _serverSettingsWidgets(),
-              ),
-            ),
-            SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: _upgradeWidgets(),
               ),
             ),
             SingleChildScrollView(
@@ -5840,6 +6331,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               ),
               _statusRow("容量上限", "${_settings.cacheMaxMb} MB"),
               _statusRow("过期周期", "${_settings.cacheTtlDays} 天"),
+              _statusRow(
+                "预缓存",
+                _settings.prefetchEnabled
+                    ? "开启 · 后续 ${_settings.prefetchCount} 首"
+                    : "关闭",
+              ),
               const SizedBox(height: 14),
               Text("容量上限", style: SonoraType.displayOf(14)),
               const SizedBox(height: 4),
@@ -5878,6 +6375,39 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   unawaited(_applyCacheSettings());
                 },
               ),
+              const SizedBox(height: 14),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text("自动预缓存后续曲目", style: SonoraType.displayOf(14)),
+                subtitle: const Text(
+                  "当前曲目缓存完成后，按容量余量提前下载接下来的几首",
+                  style: TextStyle(fontSize: 11, color: SonoraColors.text3),
+                ),
+                value: _settings.prefetchEnabled,
+                onChanged: (v) {
+                  setState(() => _settings.prefetchEnabled = v);
+                  unawaited(_saveSettings());
+                },
+              ),
+              const SizedBox(height: 6),
+              Text("预缓存数量", style: SonoraType.displayOf(14)),
+              const SizedBox(height: 4),
+              DropdownButton<int>(
+                value: _settings.prefetchCount,
+                items: const <int>[1, 2, 3, 5]
+                    .map(
+                      (v) => DropdownMenuItem<int>(
+                        value: v,
+                        child: Text("$v 首"),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v == null) return;
+                  setState(() => _settings.prefetchCount = v);
+                  unawaited(_saveSettings());
+                },
+              ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: () => unawaited(_clearCacheNow()),
@@ -5887,7 +6417,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               const SizedBox(height: 14),
               Text(
                 "管理策略：超过容量上限时按最近访问时间淘汰最旧文件（保留当前播放曲目）；"
-                "超过过期天数未使用的文件在启动时自动清理；手动清理不会删除正在播放的缓存。",
+                "超过过期天数未使用的文件在启动时自动清理；手动清理不会删除正在播放的缓存。"
+                "预缓存会先等当前曲目缓存完成，再按顺序下载后续曲目；容量不足时自动跳过。",
                 style: textStyle,
               ),
             ],
@@ -5958,6 +6489,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         "感谢 LMS、Navidrome、squeezelite 与 Flutter 开源社区。",
         style: aboutText,
       ),
+      const Divider(height: 28),
+      Text("升级与更新", style: SonoraType.displayOf(15)),
+      const SizedBox(height: 6),
+      ..._upgradeWidgets(),
     ];
     return <Widget>[
       Center(
@@ -6133,15 +6668,66 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           ),
           SizedBox(
             width: 34,
-            child: IconButton(
+            child: PopupMenuButton<String>(
               icon: const Icon(Icons.settings_outlined, size: 17),
-              tooltip: "设置（服务器与升级）",
+              tooltip: "设置",
               padding: EdgeInsets.zero,
-              onPressed: () {
+              onSelected: (value) {
+                const tabs = <String, int>{
+                  "server": 0,
+                  "cache": 1,
+                  "about": 2,
+                  "help": 3,
+                };
                 Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => _settingsScreen()),
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        _settingsScreen(initialTab: tabs[value] ?? 0),
+                  ),
                 );
               },
+              itemBuilder: (context) => const <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: "server",
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.dns_outlined, size: 17),
+                      SizedBox(width: 10),
+                      Text("服务器"),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: "cache",
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.storage_outlined, size: 17),
+                      SizedBox(width: 10),
+                      Text("缓存"),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: "about",
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.info_outline, size: 17),
+                      SizedBox(width: 10),
+                      Text("关于 · 检查更新"),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: "help",
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.help_outline, size: 17),
+                      SizedBox(width: 10),
+                      Text("帮助"),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(width: 4),

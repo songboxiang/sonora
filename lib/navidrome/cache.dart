@@ -1,5 +1,17 @@
 import "dart:io";
 
+/// Rough per-track allowance used by the prefetch planner (FLAC ~30 MB).
+const int estimatedTrackBytes = 40 * 1024 * 1024;
+
+/// Pure capacity check: leave 15% headroom so prefetch never fills the cache.
+bool cacheHasRoom({
+  required int totalBytes,
+  required int maxBytes,
+  required int neededBytes,
+}) {
+  return totalBytes + neededBytes <= maxBytes * 0.85;
+}
+
 /// Test-only override so widget tests never touch the developer's real cache.
 String? sonoraAudioCachePathOverride;
 
@@ -54,6 +66,7 @@ class NavidromeCache {
         .listSync()
         .whereType<File>()
         .where((f) => f.path.split(Platform.pathSeparator).last.startsWith("audio_"))
+        .where((f) => !f.path.endsWith(".part"))
         .toList();
   }
 
@@ -66,6 +79,73 @@ class NavidromeCache {
       } catch (_) {}
     }
     return CacheStats(fileCount: files.length, totalBytes: bytes);
+  }
+
+  static const List<String> knownExtensions = <String>[
+    ".flac",
+    ".mp3",
+    ".m4a",
+    ".audio",
+  ];
+
+  /// Path of an already complete cached copy, regardless of audio format.
+  String? existingPath(String key) {
+    for (final ext in knownExtensions) {
+      final file = File(pathForKey(key, ext));
+      if (file.existsSync() && file.statSync().size > 0) return file.path;
+    }
+    return null;
+  }
+
+  /// Download a track into the cache without touching the current player.
+  ///
+  /// Writes go through a `.part` file and are renamed only when complete, so
+  /// a failed or interrupted prefetch is never mistaken for a playable copy.
+  /// Returns the final path, or null when the download failed.
+  Future<String?> prefetch({
+    required String url,
+    required String key,
+    String? keepPath,
+  }) async {
+    await ensure();
+    await expire(keepPath: keepPath);
+    await trim(keepPath: keepPath);
+    final client = HttpClient();
+    File? partial;
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      final res = await req.close();
+      if (res.statusCode != 200) {
+        throw HttpException("stream returned ${res.statusCode}");
+      }
+      final mime = res.headers.contentType?.mimeType ?? "";
+      final ext = mime.contains("flac")
+          ? ".flac"
+          : mime.contains("mpeg")
+              ? ".mp3"
+              : mime.contains("mp4")
+                  ? ".m4a"
+                  : ".audio";
+      final finalPath = pathForKey(key, ext);
+      if (File(finalPath).existsSync()) return finalPath;
+      partial = File("$finalPath.part");
+      final sink = partial.openWrite();
+      await res.pipe(sink);
+      await sink.close();
+      await partial.rename(finalPath);
+      partial = null;
+      await trim(keepPath: keepPath ?? finalPath);
+      return finalPath;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+      if (partial != null) {
+        try {
+          if (partial.existsSync()) await partial.delete();
+        } catch (_) {}
+      }
+    }
   }
 
   /// Remove files whose last access is older than [ttl].

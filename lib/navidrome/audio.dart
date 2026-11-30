@@ -70,6 +70,30 @@ class NavidromeAudio {
     final url = streamUrl(host: host, auth: auth, songId: song.id);
     _log("stream ${url.replaceFirst(RegExp(r"t=[^&]+"), "t=<hidden>")}");
     final id = song.id;
+
+    // A complete cached copy is always preferred: local FLAC seeks precisely
+    // and avoids a second full download of the same track.
+    final cachedPath = _cache.existingPath(cacheKey ?? song.id);
+    if (cachedPath != null) {
+      _downloadId = id;
+      _usingLocal = true;
+      _localFile = File(cachedPath);
+      final hitReady = Completer<void>();
+      _localReady = hitReady;
+      await _player.setFilePath(cachedPath);
+      if (initialPosition != null && initialPosition > Duration.zero) {
+        await _player.seek(initialPosition);
+      }
+      await _player.play().timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {},
+          );
+      hitReady.complete();
+      _log("命中本地缓存，直接播放：${song.title}");
+      onCacheReady?.call();
+      return;
+    }
+
     _downloadId = id;
     _usingLocal = false;
     final ready = Completer<void>();

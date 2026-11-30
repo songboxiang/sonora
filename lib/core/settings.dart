@@ -305,6 +305,90 @@ class OpenSubsonicServer {
   }
 }
 
+/// Server type identifiers used both in settings storage and in the add-server dialog.
+class SonoraServerType {
+  static const String lms = "lms";
+  static const String subsonic = "subsonic";
+}
+
+const Map<String, String> serverTypeTitles = <String, String>{
+  SonoraServerType.lms: "LMS 音乐服务器",
+  SonoraServerType.subsonic: "Subsonic REST 服务器",
+};
+
+const Map<String, String> serverTypeSubtitles = <String, String>{
+  SonoraServerType.lms: "Lyrion / Logitech Media Server",
+  SonoraServerType.subsonic: "Navidrome / OpenSubsonic REST",
+};
+
+/// One LMS server. The legacy top-level lms* fields are kept as a mirror of
+/// the active entry so older code paths keep working unchanged.
+class LmsServer {
+  const LmsServer({
+    required this.id,
+    required this.name,
+    this.host = "",
+    this.port = "9000",
+    this.slimPort = "3483",
+    this.user = "",
+    this.password = "",
+    this.credsPath = "",
+  });
+
+  final String id;
+  final String name;
+  final String host;
+  final String port;
+  final String slimPort;
+  final String user;
+  final String password;
+  final String credsPath;
+
+  LmsServer copyWith({
+    String? id,
+    String? name,
+    String? host,
+    String? port,
+    String? slimPort,
+    String? user,
+    String? password,
+    String? credsPath,
+  }) {
+    return LmsServer(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      host: host ?? this.host,
+      port: port ?? this.port,
+      slimPort: slimPort ?? this.slimPort,
+      user: user ?? this.user,
+      password: password ?? this.password,
+      credsPath: credsPath ?? this.credsPath,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "id": id,
+    "name": name,
+    "host": host,
+    "port": port,
+    "slimPort": slimPort,
+    "user": user,
+    "password": password,
+    "credsPath": credsPath,
+  };
+
+  static LmsServer fromJson(Map<String, dynamic> m) => LmsServer(
+    id: (m["id"] ?? "").toString(),
+    name: (m["name"] ?? "我的 LMS 服务器").toString(),
+    host: (m["host"] ?? "").toString(),
+    port: (m["port"] ?? "9000").toString(),
+    slimPort: (m["slimPort"] ?? "3483").toString(),
+    user: (m["user"] ?? "").toString(),
+    password: (m["password"] ?? "").toString(),
+    credsPath: (m["credsPath"] ?? "").toString(),
+  );
+}
+
 /// 用户手动添加的歌词服务器。内置 QQ / 网易云 / 酷狗无需配置。
 /// 自定义服务器约定：搜索与歌词 URL 是 GET 模板，支持 {query} / {id} / {accesskey}
 /// 三个占位符；搜索返回 {"songs":[{"id","title","artist","album"}]} 或同名数组，
@@ -379,6 +463,10 @@ class AppSettings {
     this.appSumsUrl = "",
     this.cacheMaxMb = 512,
     this.cacheTtlDays = 7,
+    this.prefetchEnabled = true,
+    this.prefetchCount = 2,
+    List<LmsServer>? lmsServers,
+    this.activeLmsId = "lms-default",
     this.coreParams = const CoreParams(),
   }) : favorites = favorites ?? const <dynamic>[],
        lyricServers = lyricServers ?? const <LyricServer>[],
@@ -389,6 +477,20 @@ class AppSettings {
                id: "default",
                name: "我的音乐服务器",
                host: "192.168.199.2:4533",
+             ),
+           ],
+       lmsServers =
+           lmsServers ??
+           <LmsServer>[
+             LmsServer(
+               id: "lms-default",
+               name: lmsName,
+               host: lmsHost,
+               port: lmsPort,
+               slimPort: slimPort,
+               user: lmsUser,
+               password: lmsPassword,
+               credsPath: lmsCredsPath,
              ),
            ];
 
@@ -417,7 +519,23 @@ class AppSettings {
   /// Navidrome audio cache: capacity in MB and idle expiry in days.
   int cacheMaxMb;
   int cacheTtlDays;
+
+  /// Pre-download the next tracks while the current one plays.
+  bool prefetchEnabled;
+  int prefetchCount;
+
+  List<LmsServer> lmsServers;
+  String activeLmsId;
   CoreParams coreParams;
+
+  /// 当前选中的 LMS 服务器。
+  LmsServer? get activeLms {
+    if (lmsServers.isEmpty) return null;
+    for (final s in lmsServers) {
+      if (s.id == activeLmsId) return s;
+    }
+    return lmsServers.first;
+  }
 
   /// 当前选中的 OpenSubsonic 服务器。
   OpenSubsonicServer? get activeServer {
@@ -462,32 +580,54 @@ class AppSettings {
   /// 上一次实际使用的输出设备，下次启动默认选中。
   String get lastDevice => coreParams.device;
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
-    "lmsName": lmsName,
-    "lmsHost": lmsHost,
-    "lmsPort": lmsPort,
-    "slimPort": slimPort,
-    "lmsUser": lmsUser,
-    "lmsPassword": lmsPassword,
-    "lmsCredsPath": lmsCredsPath,
-    "servers": servers.map((s) => s.toJson()).toList(),
-    "activeServerId": activeServerId,
-    "navHost": navHost,
-    "navUser": navUser,
-    "navPassword": navPassword,
-    "navCredsPath": navCredsPath,
-    "activeLibrary": activeLibrary,
-    "playMode": playMode,
-    "libraryView": libraryView,
-    "librarySort": librarySort,
-    "favorites": favorites,
-    "lyricServers": lyricServers.map((s) => s.toJson()).toList(),
-    "appZipUrl": appZipUrl,
-    "appSumsUrl": appSumsUrl,
-    "cacheMaxMb": cacheMaxMb,
-    "cacheTtlDays": cacheTtlDays,
-    "coreParams": coreParams.toJson(),
-  };
+  Map<String, dynamic> toJson() {
+    // Legacy lms* fields are the writable mirror used by older callers.
+    // Sync them into the active entry so a direct `settings.lmsHost = ...`
+    // is never lost on the next save.
+    final mirrored = List<LmsServer>.from(lmsServers);
+    final index = mirrored.indexWhere((s) => s.id == activeLmsId);
+    if (index >= 0) {
+      mirrored[index] = mirrored[index].copyWith(
+        name: lmsName,
+        host: lmsHost,
+        port: lmsPort,
+        slimPort: slimPort,
+        user: lmsUser,
+        password: lmsPassword,
+        credsPath: lmsCredsPath,
+      );
+    }
+    return <String, dynamic>{
+      "lmsName": lmsName,
+      "lmsHost": lmsHost,
+      "lmsPort": lmsPort,
+      "slimPort": slimPort,
+      "lmsUser": lmsUser,
+      "lmsPassword": lmsPassword,
+      "lmsCredsPath": lmsCredsPath,
+      "servers": servers.map((s) => s.toJson()).toList(),
+      "activeServerId": activeServerId,
+      "navHost": navHost,
+      "navUser": navUser,
+      "navPassword": navPassword,
+      "navCredsPath": navCredsPath,
+      "activeLibrary": activeLibrary,
+      "playMode": playMode,
+      "libraryView": libraryView,
+      "librarySort": librarySort,
+      "favorites": favorites,
+      "lyricServers": lyricServers.map((s) => s.toJson()).toList(),
+      "appZipUrl": appZipUrl,
+      "appSumsUrl": appSumsUrl,
+      "cacheMaxMb": cacheMaxMb,
+      "cacheTtlDays": cacheTtlDays,
+      "prefetchEnabled": prefetchEnabled,
+      "prefetchCount": prefetchCount,
+      "lmsServers": mirrored.map((s) => s.toJson()).toList(),
+      "activeLmsId": activeLmsId,
+      "coreParams": coreParams.toJson(),
+    };
+  }
 
   static AppSettings fromJson(Map<String, dynamic> m) {
     final rawServers = m["servers"];
@@ -515,20 +655,52 @@ class AppSettings {
         ),
       );
     }
+    final rawLmsServers = m["lmsServers"];
+    var lmsServers = <LmsServer>[];
+    if (rawLmsServers is List) {
+      for (final item in rawLmsServers) {
+        if (item is Map<String, dynamic>) {
+          lmsServers.add(LmsServer.fromJson(item));
+        }
+      }
+    }
+    if (lmsServers.isEmpty) {
+      lmsServers.add(
+        LmsServer(
+          id: "lms-default",
+          name: (m["lmsName"] ?? "我的 LMS 服务器").toString(),
+          host: (m["lmsHost"] ?? "192.168.199.2").toString(),
+          port: (m["lmsPort"] ?? "9000").toString(),
+          slimPort: (m["slimPort"] ?? "3483").toString(),
+          user: (m["lmsUser"] ?? "").toString(),
+          password: (m["lmsPassword"] ?? "").toString(),
+          credsPath:
+              (m["lmsCredsPath"] ?? "/Users/song/.squeezelite_gui/config.json")
+                  .toString(),
+        ),
+      );
+    }
+    var activeLmsId = (m["activeLmsId"] ?? "").toString();
+    if (!lmsServers.any((s) => s.id == activeLmsId)) {
+      activeLmsId = lmsServers.first.id;
+    }
+    final activeLms = lmsServers.firstWhere(
+      (s) => s.id == activeLmsId,
+      orElse: () => lmsServers.first,
+    );
+
     var activeServerId = (m["activeServerId"] ?? "").toString();
     if (!servers.any((s) => s.id == activeServerId)) {
       activeServerId = servers.first.id;
     }
     return AppSettings(
-      lmsName: (m["lmsName"] ?? "我的 LMS 服务器").toString(),
-      lmsHost: (m["lmsHost"] ?? "192.168.199.2").toString(),
-      lmsPort: (m["lmsPort"] ?? "9000").toString(),
-      slimPort: (m["slimPort"] ?? "3483").toString(),
-      lmsUser: (m["lmsUser"] ?? "").toString(),
-      lmsPassword: (m["lmsPassword"] ?? "").toString(),
-      lmsCredsPath:
-          (m["lmsCredsPath"] ?? "/Users/song/.squeezelite_gui/config.json")
-              .toString(),
+      lmsName: activeLms.name,
+      lmsHost: activeLms.host,
+      lmsPort: activeLms.port,
+      slimPort: activeLms.slimPort,
+      lmsUser: activeLms.user,
+      lmsPassword: activeLms.password,
+      lmsCredsPath: activeLms.credsPath,
       servers: servers,
       activeServerId: activeServerId,
       activeLibrary: (m["activeLibrary"] ?? "lms").toString(),
@@ -548,6 +720,10 @@ class AppSettings {
       appSumsUrl: (m["appSumsUrl"] ?? "").toString(),
       cacheMaxMb: int.tryParse((m["cacheMaxMb"] ?? 512).toString()) ?? 512,
       cacheTtlDays: int.tryParse((m["cacheTtlDays"] ?? 7).toString()) ?? 7,
+      prefetchEnabled: m["prefetchEnabled"] != false,
+      prefetchCount: int.tryParse((m["prefetchCount"] ?? 2).toString()) ?? 2,
+      lmsServers: lmsServers,
+      activeLmsId: activeLmsId,
       coreParams: m["coreParams"] is Map<String, dynamic>
           ? CoreParams.fromJson(m["coreParams"] as Map<String, dynamic>)
           : const CoreParams(),
