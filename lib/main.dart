@@ -1523,7 +1523,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                         ? SonoraColors.background
                         : (present
                             ? SonoraColors.text
-                            : const Color(0x3A6E8984)),
+                            : const Color(0x3A7D7466)),
                   ),
                 ),
               ),
@@ -1894,7 +1894,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     Text(
                       album.metaText,
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: 11,
                         color: SonoraColors.text3,
                       ),
                     ),
@@ -1989,7 +1989,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: 11,
                         color: SonoraColors.text3,
                       ),
                     ),
@@ -2057,7 +2057,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             blurRadius: 48,
             offset: Offset(0, 22),
           ),
-          BoxShadow(color: Color(0x337CC7A6), blurRadius: 28),
+          BoxShadow(color: Color(0x33E3A45A), blurRadius: 28),
         ],
       ),
       child: provider == null
@@ -2081,14 +2081,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       data: SliderTheme.of(context).copyWith(
         activeTrackColor: SonoraColors.primary,
         inactiveTrackColor: SonoraColors.line,
-        thumbColor: const Color(0xB3DCB96A),
+        thumbColor: const Color(0xB3EBC780),
         thumbShape: const RoundSliderThumbShape(
           enabledThumbRadius: 5,
           elevation: 0,
           pressedElevation: 0,
         ),
         trackHeight: 3,
-        overlayColor: const Color(0x227CC7A6),
+        overlayColor: const Color(0x22E3A45A),
         valueIndicatorColor: SonoraColors.primaryDark,
       ),
       child: Slider(
@@ -3527,7 +3527,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               Text(
                 "当前播放效果",
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                   color: SonoraColors.text2,
                 ),
@@ -3949,7 +3949,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         );
         return Container(
           decoration: BoxDecoration(
-            color: active ? const Color(0x3399D9B8) : Colors.transparent,
+            color: active ? const Color(0x33E3A45A) : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
           child: button,
@@ -4231,11 +4231,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           ),
           subtitle: Text(
             song.metaText.isEmpty ? song.artist : song.metaText,
-            style: const TextStyle(fontSize: 10),
+            style: const TextStyle(fontSize: 11),
           ),
           trailing: Text(
             formatDuration(song.duration),
-            style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
+            style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
           ),
           onTap: () {
             final handler = onTap;
@@ -4308,7 +4308,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                         Text(
                           "收藏曲目 ${_visibleFavorites.length}",
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             color: SonoraColors.text3,
                           ),
                         ),
@@ -4413,7 +4413,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   color: SonoraColors.text3,
                 ),
               ),
@@ -4582,7 +4582,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       children: <Widget>[
         Text(
           "来源：${_lyricSource.isEmpty ? "音乐服务器" : _lyricSource}",
-          style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
+          style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
         ),
         TextButton.icon(
           onPressed: () => unawaited(_openLyricPicker()),
@@ -4614,7 +4614,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
         Text(
           "偏移 ${seconds >= 0 ? "+" : ""}${seconds.toStringAsFixed(1)}s",
-          style: const TextStyle(fontSize: 10, color: SonoraColors.text2),
+          style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
         ),
         if (_lyricOffsetMs != 0)
           TextButton(
@@ -4847,9 +4847,24 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         },
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: panels.map((p) => Expanded(child: p)).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 14.0;
+        final available = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 1000.0;
+        final raw = (available - gap * (panels.length - 1)) / panels.length;
+        final width = raw.clamp(260.0, 560.0);
+        final children = <Widget>[];
+        for (var i = 0; i < panels.length; i++) {
+          if (i > 0) children.add(const SizedBox(width: gap));
+          children.add(SizedBox(width: width, child: panels[i]));
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        );
+      },
     );
   }
 
@@ -4940,18 +4955,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: <Widget>[
                             Center(child: _playbackCover(side: 240)),
                             const SizedBox(height: 12),
                             Text(
                               _status.title.isEmpty ? "未播放" : _status.title,
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                                height: 1.2,
-                                letterSpacing: -0.4,
-                                color: Colors.white,
+                              textAlign: TextAlign.center,
+                              style: SonoraType.displayOf(24).copyWith(
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -4959,6 +4971,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                               _status.artist.isEmpty
                                   ? ""
                                   : "艺人 · ${_status.artist}",
+                              textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: SonoraColors.text2,
@@ -4966,8 +4979,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                             ),
                             Text(
                               _status.album.isEmpty ? "" : _status.album,
+                              textAlign: TextAlign.center,
                               style: const TextStyle(
-                                fontSize: 10,
+                                fontSize: 12,
                                 color: SonoraColors.text3,
                               ),
                             ),
@@ -4981,7 +4995,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                                   Text(
                                     formatDuration(_status.position),
                                     style: const TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       color: SonoraColors.text2,
                                     ),
                                   ),
@@ -4989,7 +5003,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                                   Text(
                                     formatDuration(_status.duration),
                                     style: const TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       color: SonoraColors.text2,
                                     ),
                                   ),
@@ -5092,7 +5106,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       child: Scaffold(
         key: _settingsScaffoldKey,
         appBar: AppBar(
-          title: const Text("设置"),
+          leadingWidth: 92,
+          leading: sonoraBackLeading(),
+          titleSpacing: 0,
+          title: Text("设置", style: SonoraType.displayOf(17)),
           bottom: const TabBar(
             tabs: <Widget>[
               Tab(text: "服务器"),
@@ -5382,10 +5399,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       child: Scaffold(
       key: _scaffoldKey,
       appBar: AppBar(
-        toolbarHeight: 42,
-        title: const Text(
-          "Sonora v2",
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        toolbarHeight: 46,
+        automaticallyImplyLeading: false,
+        centerTitle: false,
+        titleSpacing: 0,
+        title: const Padding(
+          padding: EdgeInsets.only(left: 86),
+          child: Text("SONORA", style: SonoraType.wordmark),
         ),
         actions: <Widget>[
           SizedBox(
@@ -5515,7 +5535,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             title: Text(server.name, style: const TextStyle(fontSize: 12)),
             subtitle: Text(
               "搜索：${server.searchUrl}\n歌词：${server.lyricUrl}",
-              style: const TextStyle(fontSize: 10, color: SonoraColors.text3),
+              style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -5826,7 +5846,7 @@ class _LyricPickerDialogState extends State<_LyricPickerDialog> {
                     subtitle: Text(
                       "${hit.provider} · ${hit.label}",
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: 11,
                         color: SonoraColors.text3,
                       ),
                     ),

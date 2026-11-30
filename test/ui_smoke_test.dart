@@ -36,7 +36,7 @@ void main() {
 
   testWidgets("主页只有曲库，播放器从底部封面进入", (tester) async {
     await pumpApp(tester);
-    expect(find.text("Sonora v2"), findsOneWidget);
+    expect(find.text("SONORA"), findsOneWidget);
     expect(find.text("播放"), findsNothing);
     expect(find.byTooltip("打开播放器"), findsOneWidget);
     expect(find.byTooltip("播放队列"), findsWidgets);

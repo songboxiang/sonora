@@ -173,7 +173,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   gradient: RadialGradient(
                     center: Alignment(0, -0.18),
                     radius: 0.95,
-                    colors: <Color>[Color(0x00081418), Color(0xB0081418)],
+                    colors: <Color>[Color(0x000F0E0C), Color(0xB00F0E0C)],
                   ),
                 ),
               ),
@@ -218,7 +218,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               gradient: RadialGradient(
                 center: Alignment(0.32, -0.12),
                 radius: 1.05,
-                colors: <Color>[Color(0x006B9E88), Color(0xE8061014)],
+                colors: <Color>[Color(0x008A5A22), Color(0xE8061014)],
               ),
             ),
           ),
@@ -231,7 +231,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: <Color>[Color(0x2A7CC7A6), Color(0x00081418)],
+                  colors: <Color>[Color(0x2AE3A45A), Color(0x000F0E0C)],
                 ),
               ),
             ),
@@ -245,7 +245,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: <Color>[Color(0x1EDCB96A), Color(0x00081418)],
+                  colors: <Color>[Color(0x1EEBC780), Color(0x000F0E0C)],
                 ),
               ),
             ),
@@ -260,8 +260,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       animation: _pulse,
       builder: (context, child) {
         final glow = Color.lerp(
-          const Color(0x2A7CC7A6),
-          const Color(0x9A7CC7A6),
+          const Color(0x2AE3A45A),
+          const Color(0x9AE3A45A),
           widget.playing ? 0.25 + _pulse.value * 0.45 : 0.2,
         )!;
         return Container(
@@ -271,7 +271,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: RadialGradient(
-              colors: <Color>[glow, const Color(0x00081418)],
+              colors: <Color>[glow, const Color(0x000F0E0C)],
             ),
           ),
           child: child,
@@ -286,7 +286,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0x6E7CC7A6), width: 1),
+            border: Border.all(color: const Color(0x6EE3A45A), width: 1),
             boxShadow: const <BoxShadow>[
               BoxShadow(
                 color: Color(0xBB000000),
@@ -326,7 +326,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         const Text(
           "ESC 退出专注",
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 11,
             letterSpacing: 1.4,
             color: SonoraColors.text3,
           ),
@@ -467,7 +467,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               const Text(
                 "NOW FOCUSING",
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   letterSpacing: 3.2,
                   color: SonoraColors.primary,
                 ),
@@ -489,7 +489,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   Text(
                     "SONORA  /  FOCUS SESSION",
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       letterSpacing: 5,
                       color: SonoraColors.text3,
                     ),
@@ -499,7 +499,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                     width: 90,
                     height: 1,
                     child: DecoratedBox(
-                      decoration: BoxDecoration(color: Color(0x337CC7A6)),
+                      decoration: BoxDecoration(color: Color(0x33E3A45A)),
                     ),
                   ),
                 ],
@@ -516,7 +516,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               padding: const EdgeInsets.only(top: 14),
               decoration: const BoxDecoration(
                 border: Border(
-                  top: BorderSide(color: Color(0x3A7CC7A6), width: 0.8),
+                  top: BorderSide(color: Color(0x3AE3A45A), width: 0.8),
                 ),
               ),
               child: Row(
@@ -551,7 +551,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           child: Text(
             "轻触封面或按 ESC 返回",
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 11,
               letterSpacing: 1.4,
               color: SonoraColors.text3,
             ),
@@ -672,7 +672,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               const Text(
                 "轻触封面或按 ESC 返回",
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   letterSpacing: 1.4,
                   color: SonoraColors.text3,
                 ),
@@ -708,7 +708,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           const Text(
             "NOW PLAYING",
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 11,
               letterSpacing: 2.4,
               color: SonoraColors.text3,
             ),
@@ -845,10 +845,10 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(compact ? 18 : 28),
-              border: Border.all(color: const Color(0x3D7CC7A6), width: 1),
+              border: Border.all(color: const Color(0x3DE3A45A), width: 1),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: const Color(0x667CC7A6),
+                  color: const Color(0x66E3A45A),
                   blurRadius: compact ? 50 : 90,
                   spreadRadius: compact ? 2 : 8,
                 ),
@@ -920,9 +920,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             padding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0x1A7CC7A6),
+              color: const Color(0x1AE3A45A),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0x557CC7A6)),
+              border: Border.all(color: const Color(0x55E3A45A)),
             ),
             child: Text(
               widget.quality,
@@ -962,7 +962,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                         boxShadow: active
                             ? const <BoxShadow>[
                                 BoxShadow(
-                                  color: Color(0x997CC7A6),
+                                  color: Color(0x99E3A45A),
                                   blurRadius: 10,
                                 ),
                               ]
@@ -1031,7 +1031,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               const Text(
                 "LIVE",
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   letterSpacing: 2.4,
                   fontWeight: FontWeight.w700,
                   color: SonoraColors.gold,
@@ -1048,9 +1048,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
-              color: const Color(0x29081418),
+              color: const Color(0x290F0E0C),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0x267CC7A6)),
+              border: Border.all(color: const Color(0x26E3A45A)),
             ),
             child: body,
           ),
@@ -1102,7 +1102,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
             decoration: BoxDecoration(
-              color: const Color(0xB30D2429),
+              color: const Color(0xB3161411),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: const Color(0x22FFFFFF)),
               boxShadow: const <BoxShadow>[
@@ -1134,7 +1134,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             vertical: 10,
           ),
           decoration: BoxDecoration(
-            color: const Color(0xC40D2429),
+            color: const Color(0xC4161411),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: const Color(0x33FFFFFF)),
             boxShadow: const <BoxShadow>[

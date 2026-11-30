@@ -185,10 +185,16 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
     return Scaffold(
       backgroundColor: SonoraColors.background,
       appBar: AppBar(
-        toolbarHeight: 42,
+        toolbarHeight: 44,
+        automaticallyImplyLeading: false,
+        leadingWidth: 92,
+        leading: (ModalRoute.of(context)?.canPop ?? false)
+            ? sonoraBackLeading()
+            : null,
+        titleSpacing: 0,
         title: Text(
           "歌单 · ${widget.sourceLabel}",
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          style: SonoraType.displayOf(17).copyWith(fontWeight: FontWeight.w600),
         ),
         actions: <Widget>[
           IconButton(
@@ -252,7 +258,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                               subtitle: p.songCount > 0
                                   ? Text(
                                       "${p.songCount} 首",
-                                      style: const TextStyle(fontSize: 10),
+                                      style: const TextStyle(fontSize: 11),
                                     )
                                   : null,
                               onTap: () => unawaited(_open(p)),
@@ -382,7 +388,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                               meta,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 10),
+                              style: const TextStyle(fontSize: 11),
                             ),
                       onTap: () => unawaited(widget.playSong(song)),
                       trailing: IconButton(
