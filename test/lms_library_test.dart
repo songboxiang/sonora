@@ -315,6 +315,10 @@ test("parseLmsPlaylists reads saved playlist ids and names", () {
     expect(mode("2", "0"), PlayMode.loopAll);
     expect(mode("0", "1"), PlayMode.shuffle);
     expect(mode("x", "0"), isNull);
+    expect(lmsRepeatForPlayMode(PlayMode.loopOne), 1);
+    expect(lmsRepeatForPlayMode(PlayMode.loopAll), 2);
+    expect(lmsRepeatForPlayMode(PlayMode.sequential), 0);
+    expect(lmsShuffleForPlayMode(PlayMode.shuffle), 1);
   });
 
 }

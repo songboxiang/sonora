@@ -4011,12 +4011,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         );
       }
     } else {
-      final repeat = switch (mode) {
-        PlayMode.loopAll => 1,
-        PlayMode.loopOne => 2,
-        _ => 0,
-      };
-      final shuffle = mode == PlayMode.shuffle ? 1 : 0;
+      final repeat = lmsRepeatForPlayMode(mode);
+      final shuffle = lmsShuffleForPlayMode(mode);
       final target = _target;
       final id = _playerId;
       if (target != null && id != null) {

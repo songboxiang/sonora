@@ -57,6 +57,15 @@ List<PlayerInfo> parsePlayers(Map<String, dynamic> root) {
   }).toList();
 }
 
+/// Verified on LMS 9.1.1: repeat 1 = current track, 2 = whole playlist.
+int lmsRepeatForPlayMode(PlayMode mode) => switch (mode) {
+      PlayMode.loopOne => 1,
+      PlayMode.loopAll => 2,
+      _ => 0,
+    };
+
+int lmsShuffleForPlayMode(PlayMode mode) => mode == PlayMode.shuffle ? 1 : 0;
+
 /// LMS repeat values verified on a live 9.1.1 server: 1 = repeat one track,
 /// 2 = repeat whole playlist, 0 = off. This mapping is deliberately kept in
 /// one place so the UI and startup reconciliation cannot drift apart.
