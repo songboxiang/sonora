@@ -18,7 +18,7 @@ class PlaylistScaffold extends StatefulWidget {
     required this.deletePlaylist,
     required this.removeTrack,
     required this.playAll,
-    required this.playSong,
+    required this.playFrom,
     this.onLog,
   });
 
@@ -32,7 +32,10 @@ class PlaylistScaffold extends StatefulWidget {
   final Future<bool> Function(PlaylistInfo playlist, PlaylistEntry entry)
       removeTrack;
   final Future<void> Function(List<SongInfo> songs) playAll;
-  final Future<void> Function(SongInfo song) playSong;
+  /// Play the whole playlist starting from the tapped track, so the
+  /// next/previous controls keep working inside the saved playlist.
+  final Future<void> Function(List<SongInfo> songs, int startIndex)
+      playFrom;
   final ValueChanged<String>? onLog;
 
   @override
@@ -390,7 +393,12 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 11),
                             ),
-                      onTap: () => unawaited(widget.playSong(song)),
+                      onTap: () => unawaited(
+                        widget.playFrom(
+                          _tracks.map((e) => e.song).toList(),
+                          i,
+                        ),
+                      ),
                       trailing: IconButton(
                         icon: const Icon(Icons.remove_circle_outline, size: 16),
                         tooltip: "从歌单移除",

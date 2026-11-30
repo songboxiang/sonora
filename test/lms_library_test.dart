@@ -263,4 +263,44 @@ test("parseLmsPlaylists reads saved playlist ids and names", () {
     expect(entries.last.index, 1);
   });
 
+  test("playlist tracks command requests the url tag", () {
+    final cmd = lmsPlaylistTracksCommand("5038");
+    expect(cmd, contains("playlist_id:5038"));
+    expect(cmd.whereType<String>().where((part) => part.startsWith("tags:")).single,
+        contains("u"));
+  });
+
+  test("playlist entry id is never used as a track id", () {
+    final root = j(
+      "{\"result\":{\"playlisttracks_loop\":["
+      "{\"id\":5039,\"title\":\"Rolling in the Deep\"}]}}",
+    );
+    final entries = parseLmsPlaylistTracks(root);
+    expect(entries.single.song.id, isEmpty);
+    expect(entries.single.entryId, "5039");
+  });
+
+  test("playlist entries are enriched from the full track library", () {
+    final root = j(
+      "{\"result\":{\"playlisttracks_loop\":["
+      "{\"id\":5039,\"playlist index\":\"0\",\"title\":\"a\","
+      "\"url\":\"track_id:4871\"}]}}",
+    );
+    final entries = parseLmsPlaylistTracks(root);
+    final tracks = <SongInfo>[
+      const SongInfo(
+        id: "4871",
+        title: "Rolling in the Deep",
+        artist: "Adele",
+        album: "21",
+        duration: 228,
+      ),
+    ];
+    final merged = mergeLmsPlaylistTrackDetails(entries, tracks);
+    expect(merged.single.song.artist, "Adele");
+    expect(merged.single.song.album, "21");
+    expect(merged.single.entryId, "5039");
+    expect(merged.single.index, 0);
+  });
+
 }

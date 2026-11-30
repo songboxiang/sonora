@@ -506,7 +506,9 @@ List<PlaylistEntry> parseLmsPlaylistTracks(
     final trackId = match?.group(1) ?? "";
     final coverId = _str(m["coverid"] ?? m["artwork_track_id"]);
     final song = SongInfo(
-      id: trackId.isEmpty ? _str(m["id"]) : trackId,
+      // `id` here is the playlist-entry id, never a library track id.
+      // Without a `url:track_id:` tag the entry simply has no playable id.
+      id: trackId,
       title: _str(m["title"]),
       artist: _str(m["artist"]),
       album: _str(m["album"]),
@@ -526,18 +528,56 @@ List<PlaylistEntry> parseLmsPlaylistTracks(
   }).toList();
 }
 
+/// Enrich saved-playlist entries with the full library metadata. LMS returns
+/// only the title and `url:track_id:` for `playlists tracks`, even when tags
+/// are requested, so artist/album/duration/cover come from the track library.
+List<PlaylistEntry> mergeLmsPlaylistTrackDetails(
+  List<PlaylistEntry> entries,
+  List<SongInfo> tracks,
+) {
+  if (entries.isEmpty) return const <PlaylistEntry>[];
+  final byId = <String, SongInfo>{};
+  for (final song in tracks) {
+    if (song.id.isNotEmpty) byId.putIfAbsent(song.id, () => song);
+  }
+  return entries
+      .map(
+        (e) => PlaylistEntry(
+          song: byId[e.song.id] ?? e.song,
+          entryId: e.entryId,
+          index: e.index,
+        ),
+      )
+      .toList(growable: false);
+}
+
+/// Command used to read a saved playlist's entries. The `u` tag is required
+/// to get `url:track_id:<id>`; without it only playlist-entry ids are sent.
+List<Object> lmsPlaylistTracksCommand(String playlistId) => <Object>[
+  "playlists",
+  "tracks",
+  0,
+  2000,
+  "playlist_id:$playlistId",
+  "tags:$_lmsTrackTags",
+];
+
 Future<List<PlaylistEntry>> fetchLmsPlaylistTracks(
   LmsTarget target,
   String playlistId, {
   void Function(String)? onError,
 }) async {
+  // `tags:...u` is mandatory: without the `u` tag LMS omits the url field and
+  // the response only carries playlist-entry ids, which cannot be played.
   final root = await lmsRpc(target, [
     "",
-    ["playlists", "tracks", 0, 2000, "playlist_id:$playlistId"],
+    lmsPlaylistTracksCommand(playlistId),
   ], onError: onError);
-  return root == null
-      ? const <PlaylistEntry>[]
-      : parseLmsPlaylistTracks(root, base: target.baseUrl);
+  if (root == null) return const <PlaylistEntry>[];
+  final entries = parseLmsPlaylistTracks(root, base: target.baseUrl);
+  if (entries.isEmpty) return const <PlaylistEntry>[];
+  final tracks = await fetchLmsTracks(target, onError: onError);
+  return mergeLmsPlaylistTrackDetails(entries, tracks);
 }
 
 /// Returns the new playlist id, or "" on failure. If a playlist with the

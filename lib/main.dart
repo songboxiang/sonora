@@ -3644,15 +3644,25 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         );
       },
       playAll: (songs) => _playPlaylistSongs(songs),
-      playSong: (song) => _playSong(song),
+      playFrom: (songs, index) async {
+        final playable = songs.where((s) => s.id.isNotEmpty).toList();
+        if (playable.isEmpty) return;
+        await _playSongList(
+          playable,
+          startIndex: index < 0
+              ? 0
+              : (index >= playable.length ? playable.length - 1 : index),
+        );
+      },
       onLog: _log,
     );
   }
 
   Future<void> _playPlaylistSongs(List<SongInfo> songs) async {
-    if (songs.isEmpty) return;
-    await _playSongList(songs);
-    _log("已播放歌单 ${songs.length} 首");
+    final playable = songs.where((s) => s.id.isNotEmpty).toList();
+    if (playable.isEmpty) return;
+    await _playSongList(playable);
+    _log("已播放歌单 ${playable.length} 首");
   }
 
   /// Queue-panel dropdown: pick one of the saved playlists on the active
@@ -3739,10 +3749,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 onError: _log,
               ));
     if (!mounted) return;
-    final songs = entries
-        .map((e) => e.song)
-        .where((s) => s.id.isNotEmpty)
-        .toList(growable: false);
+    final songs = entries.map((e) => e.song).toList(growable: false);
     if (songs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
