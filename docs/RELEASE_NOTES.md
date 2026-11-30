@@ -1,5 +1,14 @@
 # 发布说明
 
+## 2.15.0+46
+
+- **Navidrome 播放内核彻底更换为 SoLoud（跨平台上统一）**：macOS 的 AVPlayer 无法解析 FLAC 时长（`duration=nan`）、seek 与完成事件全部失效，此前 ALAC 转码只是绕开它。受控实验证明 SoLoud（miniaudio 内核）原生解码 FLAC：时长精确（223.08s）、seek 精确、到结尾准时完成，且 macOS/Windows/Android/iOS/Linux 行为一致，为将来跨平台打下基础。
+- **恢复边下边播**：使用 SoLoud 的 pull-buffer HTTP Range 流，点歌约 3 秒即出声，无需等整首下载完；进度条随时可拖，取消了"缓存未就绪禁止拖动"的限制。本地缓存命中时用 loadFile 直接播放，seek 同样精确。
+- **缓存不再翻倍**：FLAC 无需再转 ALAC/m4a，取消 afconvert 转码，缓存体积恢复原大小，缓存管理/预缓存照常工作。
+- **Flutter SDK 升级**：3.35.7 → 3.50.1（Dart 3.14.0），新增 flutter_soloud 5.4.3 与 http 依赖；旧 SDK 保留未删除，便于回滚。
+- 循环、切歌、进度条现在都由 SoLoud 的真实完成事件驱动，不再依赖任何名义时长补丁。
+
+
 ## 2.14.6+44
 
 - **Navidrome 进度条问题的最终根因与修复**：受控实验证明 macOS 的 AVPlayer（just_audio 的底层）**无法解析 FLAC 的时长**（`duration=nan`），播到标签时长后继续播、永不发完成通知；而同一音频转成 ALAC/m4a 后，AVPlayer 在真实结尾准时发出完成事件，seek 也精确。这解释了此前所有反复：基于标签/名义时长判断进度会提前切歌，等完成事件又永远等不到。

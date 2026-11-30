@@ -278,7 +278,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   NavidromeAudio? _audio;
   late final NavidromeCache _audioCache;
   bool _prefetching = false;
-  bool _navCacheReady = false;
   String _currentCacheKey = "";
   bool _audioSubscribed = false;
   bool _autoAdvancing = false;
@@ -2147,8 +2146,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Widget _progressSlider() {
-    final seekBlocked = _activeLibrary == "navidrome" && !_navCacheReady;
-    final slider = SliderTheme(
+    // SoLoud decodes FLAC natively: seeking is accurate on both the local copy
+    // and the pull-buffer HTTP stream, so the slider is always draggable.
+    return SliderTheme(
       data: SliderTheme.of(context).copyWith(
         activeTrackColor: SonoraColors.primary,
         inactiveTrackColor: SonoraColors.line,
@@ -2165,31 +2165,21 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       child: Slider(
         value: _progressValue(),
         max: _status.duration == 0 ? 1 : _status.duration.toDouble(),
-        onChanged: seekBlocked
-            ? null
-            : (v) {
-                setState(() {
-                  _seeking = true;
-                  _seekValue = v;
-                });
-              },
-        onChangeEnd: seekBlocked
-            ? null
-            : (v) {
-                setState(() {
-                  _seeking = false;
-                  _seekValue = v;
-                });
-                unawaited(_seek(v.round()));
-              },
+        onChanged: (v) {
+          setState(() {
+            _seeking = true;
+            _seekValue = v;
+          });
+        },
+        onChangeEnd: (v) {
+          setState(() {
+            _seeking = false;
+            _seekValue = v;
+          });
+          unawaited(_seek(v.round()));
+        },
       ),
     );
-    return seekBlocked
-        ? Tooltip(
-            message: "正在缓存当前曲目，稍后即可拖动进度",
-            child: slider,
-          )
-        : slider;
   }
 
   Widget _transportRow({bool compact = false}) {
@@ -3459,7 +3449,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         final decoded = _audio?.duration?.inSeconds ?? 0;
         if (decoded > 0) _navDurationEpoch = _navLoadEpoch;
         setState(() {
-          _navCacheReady = true;
           if (decoded > 0) {
             _status = _navStatus(
               position: _audio?.position.inSeconds ?? _status.position,
@@ -3474,7 +3463,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     setState(() {
       _source = "navidrome";
       _navLoadEpoch++;
-      _navCacheReady = false;
       _currentCacheKey = "${_settings.activeServerId}:${song.id}";
       _currentSong = song;
       _audioInfo = song.audio;
@@ -3660,39 +3648,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (_activeLibrary == "navidrome") {
       final a = _audio;
       if (a == null) return;
-      // A local copy gives AVPlayer the full file and an accurate seektable.
-      // Wait for it, then seek there instead of on the HTTP stream.
-      await a.ensureLocalReady().timeout(
-        const Duration(seconds: 120),
-        onTimeout: () {},
+      // SoLoud seeks accurately on both the local FLAC and the pull-buffer
+      // stream; no cache wait and no HTTP-stream fallback needed.
+      await a.seek(Duration(seconds: seconds));
+      _navDurationEpoch = _navLoadEpoch;
+      _log(
+        "Navidrome seek 目标 ${seconds}s，引擎实际 "
+        "${a.position.inSeconds}s / ${a.duration?.inSeconds ?? -1}s，"
+        "${a.usingLocalFile ? "本地文件" : "网络流"}",
       );
-      if (a.usingLocalFile) {
-        await a.seek(Duration(seconds: seconds));
-        final decodedNow = a.duration?.inSeconds ?? 0;
-        if (decodedNow > 0) _navDurationEpoch = _navLoadEpoch;
-        _log(
-          "Navidrome seek(本地) 目标 ${seconds}s，引擎实际 "
-          "${a.position.inSeconds}s / ${a.duration?.inSeconds ?? -1}s，"
-          "滑条上限 ${_status.duration}s",
-        );
-        if (mounted) {
-          setState(() {
-            _status = _navStatus(
-              position: a.position.inSeconds,
-              duration: a.duration?.inSeconds,
-              playing: a.isPlaying,
-            );
-          });
-        }
-        // With the cache transcoded to ALAC, AVPlayer reports a real duration
-        // and emits completion at the true end. Seeking near the end is left
-        // to the engine; never finish early on a nominal/tag duration.
-        return;
-      }
-      // No local copy: an HTTP-stream seek reports the requested time while
-      // decoding from an earlier seek point. Refuse it rather than showing a
-      // progress bar that has reached the end while audio is still playing.
-      _log("Navidrome seek 跳过：本地副本尚未就绪，无法精确定位");
       if (mounted) {
         setState(() {
           _status = _navStatus(
@@ -4776,7 +4740,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }) {
     return GestureDetector(
       onSecondaryTapDown: (d) => unawaited(_showSongMenu(context, song, d)),
-      child: ListTile(
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
         dense: true,
         selected: active,
         selectedTileColor: const Color(0x26E3A45A),
@@ -4804,6 +4770,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           ],
         ),
         onTap: onTap,
+        ),
       ),
     );
   }

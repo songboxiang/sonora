@@ -90,8 +90,8 @@ class NavidromeCache {
 
   /// Path of an already complete cached copy, regardless of audio format.
   String? existingPath(String key) {
-    // Prefer a transcoded m4a: AVPlayer cannot determine FLAC duration on
-    // macOS (it reports `nan`) and then never emits the completion event.
+    // Prefer m4a only to stay compatible with caches written by older builds.
+    // SoLoud plays both FLAC and m4a correctly.
     const preferred = <String>[".m4a", ".flac", ".mp3", ".audio"];
     for (final ext in preferred) {
       final file = File(pathForKey(key, ext));
@@ -100,27 +100,13 @@ class NavidromeCache {
     return null;
   }
 
-  /// Transcode a cached FLAC into ALAC/m4a, which AVPlayer can parse.
+  /// Returns a playable path for a cached file.
   ///
-  /// macOS' AVPlayer reports `nan` duration for FLAC and keeps playing past
-  /// the nominal end without ever completing, so seeking and auto-advance
-  /// both break. ALAC is lossless, so audio quality is unchanged. Returns the
-  /// playable path (unchanged for non-FLAC or when the converter is missing).
-  Future<String> playablePath(String path) async {
-    if (!path.toLowerCase().endsWith(".flac")) return path;
-    final m4a = "${path.substring(0, path.length - 5)}.m4a";
-    final out = File(m4a);
-    if (out.existsSync() && out.statSync().size > 0) return m4a;
-    try {
-      final result = await Process.run("afconvert", [
-        "-f", "m4af", "-d", "alac", path, m4a,
-      ]);
-      if (result.exitCode == 0 && out.existsSync() && out.statSync().size > 0) {
-        return m4a;
-      }
-    } catch (_) {}
-    return path;
-  }
+  /// SoLoud decodes FLAC (and every other supported format) natively with a
+  /// real duration, accurate seek and reliable completion, so no transcode is
+  /// needed any more. Kept as a passthrough for API compatibility with older
+  /// callers/tests.
+  Future<String> playablePath(String path) async => path;
 
   /// Download a track into the cache without touching the current player.
   ///
@@ -159,16 +145,10 @@ class NavidromeCache {
       await sink.close();
       await partial.rename(finalPath);
       partial = null;
-      // Transcode FLAC to ALAC/m4a so a later hit plays with a real duration
-      // and completion event. The source FLAC is removed to save cache space.
-      final playable = await playablePath(finalPath);
-      if (playable != finalPath) {
-        try {
-          await File(finalPath).delete();
-        } catch (_) {}
-      }
-      await trim(keepPath: keepPath ?? playable);
-      return playable;
+      // Keep the original format: SoLoud decodes FLAC natively, so no ALAC
+      // transcode is needed and cache usage is not doubled.
+      await trim(keepPath: keepPath ?? finalPath);
+      return finalPath;
     } catch (_) {
       return null;
     } finally {
