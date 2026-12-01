@@ -68,6 +68,12 @@ class NavidromeAudio {
   bool _usingLocal = false;
   File? _localFile;
 
+  /// Every play request is a generation. Any async step that observes a
+  /// different generation must abort before touching the engine, otherwise a
+  /// superseded request can start a second voice that nothing tracks.
+  bool _isCurrent(int gen) => !_disposed && _generation == gen;
+  bool _disposed = false;
+
   bool get usingLocalFile => _usingLocal;
   String? get localPath => _usingLocal ? _localFile?.path : null;
   Future<void> ensureLocalReady() =>
@@ -104,8 +110,10 @@ class NavidromeAudio {
     Duration? initialPosition,
     String? cacheKey,
   }) async {
+    if (_disposed) return;
     await _stopCurrent(advanceGeneration: true);
     await _ensureEngine();
+    if (_disposed) return;
 
     final id = song.id;
     final key = cacheKey ?? song.id;
@@ -119,14 +127,25 @@ class NavidromeAudio {
     // Preferred: a complete local copy. SoLoud decodes FLAC natively with a
     // real duration and precise seek, so no ALAC transcode is needed.
     final cached = _cache.existingPath(key);
-    if (cached != null &&
-        await _playLocal(
-          cached,
-          id: id,
-          gen: gen,
-          song: song,
-          initialPosition: initialPosition,
-        )) {
+    if (cached != null) {
+      final played = await _playLocal(
+        cached,
+        id: id,
+        gen: gen,
+        song: song,
+        initialPosition: initialPosition,
+      );
+      // A stop or a newer playSong may have landed during loadFile.
+      if (!_isCurrent(gen)) {
+        if (!ready.isCompleted) ready.complete();
+        return;
+      }
+      if (played) {
+        if (!ready.isCompleted) ready.complete();
+        return;
+      }
+    }
+    if (!_isCurrent(gen)) {
       if (!ready.isCompleted) ready.complete();
       return;
     }
@@ -138,11 +157,18 @@ class NavidromeAudio {
     _localFile = null;
     try {
       _streamTotal = await _fetchContentLength(url);
+      if (!_isCurrent(gen)) {
+        if (!ready.isCompleted) ready.complete();
+        return;
+      }
       if (_streamTotal <= 0) {
         throw const HttpException("stream has no content length");
       }
       _pendingOffsets.clear();
 
+      // Every play starts from a clean engine state: a superseded request can
+      // otherwise leave a voice playing with no handle to stop it.
+      _engine.stopAll();
       _source = _engine.setPullBufferStream(
         bufferSizeBytes: 5 * 1024 * 1024,
         bufferTriggerPosition: 0.75,
@@ -166,7 +192,9 @@ class NavidromeAudio {
       _startHandle(gen);
       _log("HTTP 流播放（边下边播）：${song.title}");
     } catch (e) {
-      _log("网络流播放失败：${e.toString().split("\n").first}");
+      if (_isCurrent(gen)) {
+        _log("网络流播放失败：${e.toString().split("\n").first}");
+      }
       if (!ready.isCompleted) ready.complete();
       return;
     }
@@ -191,7 +219,16 @@ class NavidromeAudio {
     Duration? initialPosition,
   }) async {
     try {
-      _source = await _engine.loadFile(path);
+      final loaded = await _engine.loadFile(path);
+      if (!_isCurrent(gen)) {
+        // Do not publish a source from an abandoned play request.
+        try {
+          await _engine.disposeSource(loaded);
+        } catch (_) {}
+        return false;
+      }
+      _engine.stopAll();
+      _source = loaded;
       _usingLocal = true;
       _localFile = File(path);
       if (!_initialized) {
@@ -208,21 +245,19 @@ class NavidromeAudio {
       return true;
     } catch (e) {
       _log("本地缓存播放失败，改用网络流：${e.toString().split("\n").first}");
-      _usingLocal = false;
-      _localFile = null;
-      final broken = _source;
-      _source = null;
-      if (broken != null && _initialized) {
-        try {
-          await _engine.disposeSource(broken);
-        } catch (_) {}
+      // Never touch _source here: a newer play request may have published its
+      // own source while loadFile was failing. The failed load has no source
+      // to dispose; just fall back to the network stream path.
+      if (_isCurrent(gen)) {
+        _usingLocal = false;
+        _localFile = null;
       }
       return false;
     }
   }
 
   void _startHandle(int gen, {Duration? initialPosition}) {
-    if (_source == null) return;
+    if (!_isCurrent(gen) || _source == null) return;
     _handle = _engine.play(
       _source!,
       volume: _volume,
@@ -344,7 +379,13 @@ class NavidromeAudio {
     if (advanceGeneration) _generation++;
     final handle = _handle;
     _handle = null;
-    if (handle != null && _initialized) {
+    if (_initialized) {
+      // Stop every voice, not only the tracked handle: an interrupted play
+      // could have started a voice before its handle was published.
+      try {
+        _engine.stopAll();
+      } catch (_) {}
+    } else if (handle != null) {
       try {
         await _engine.stop(handle);
       } catch (_) {}
@@ -405,6 +446,7 @@ class NavidromeAudio {
   Future<void> stop() => _stopCurrent(advanceGeneration: true);
 
   Future<void> dispose() async {
+    _disposed = true;
     await _stopCurrent(advanceGeneration: true);
     await _positionCtrl.close();
     await _durationCtrl.close();

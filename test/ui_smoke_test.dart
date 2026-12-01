@@ -6,6 +6,7 @@ import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:sonora/core/metadata_cache.dart";
+import "package:sonora/core/lyric_cache.dart";
 import "package:sonora/core/settings.dart";
 import "package:sonora/main.dart";
 import "package:sonora/navidrome/cache.dart";
@@ -19,12 +20,14 @@ void main() {
     sonoraSettingsPathOverride = "${testHome.path}/settings.json";
     sonoraCachePathOverride = "${testHome.path}/metadata.json";
     sonoraAudioCachePathOverride = "${testHome.path}/audio";
+    sonoraLyricCachePathOverride = "${testHome.path}/lyrics.json";
   });
 
   tearDown(() {
     sonoraSettingsPathOverride = null;
     sonoraCachePathOverride = null;
     sonoraAudioCachePathOverride = null;
+    sonoraLyricCachePathOverride = null;
     if (testHome.existsSync()) testHome.deleteSync(recursive: true);
   });
 
@@ -350,6 +353,9 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     expect(find.text("过期周期"), findsWidgets);
     expect(find.text("自动预缓存后续曲目"), findsOneWidget);
     expect(find.text("预缓存数量"), findsOneWidget);
+    expect(find.text("歌词缓存"), findsOneWidget);
+    expect(find.text("清理歌词"), findsOneWidget);
+    expect(find.text("2 MB"), findsWidgets);
     expect(find.text("立即清理缓存"), findsOneWidget);
     expect(find.text("512 MB"), findsWidgets);
     expect(find.text("7 天"), findsWidgets);

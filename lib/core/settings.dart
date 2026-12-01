@@ -463,6 +463,7 @@ class AppSettings {
     this.appSumsUrl = "",
     this.cacheMaxMb = 512,
     this.cacheTtlDays = 7,
+    this.lyricCacheMaxMb = 2,
     this.prefetchEnabled = true,
     this.prefetchCount = 2,
     List<LmsServer>? lmsServers,
@@ -519,6 +520,9 @@ class AppSettings {
   /// Navidrome audio cache: capacity in MB and idle expiry in days.
   int cacheMaxMb;
   int cacheTtlDays;
+
+  /// Disk budget for lyrics the user explicitly downloaded.
+  int lyricCacheMaxMb;
 
   /// Pre-download the next tracks while the current one plays.
   bool prefetchEnabled;
@@ -621,6 +625,7 @@ class AppSettings {
       "appSumsUrl": appSumsUrl,
       "cacheMaxMb": cacheMaxMb,
       "cacheTtlDays": cacheTtlDays,
+      "lyricCacheMaxMb": lyricCacheMaxMb,
       "prefetchEnabled": prefetchEnabled,
       "prefetchCount": prefetchCount,
       "lmsServers": mirrored.map((s) => s.toJson()).toList(),
@@ -720,6 +725,8 @@ class AppSettings {
       appSumsUrl: (m["appSumsUrl"] ?? "").toString(),
       cacheMaxMb: int.tryParse((m["cacheMaxMb"] ?? 512).toString()) ?? 512,
       cacheTtlDays: int.tryParse((m["cacheTtlDays"] ?? 7).toString()) ?? 7,
+      lyricCacheMaxMb:
+          int.tryParse((m["lyricCacheMaxMb"] ?? 2).toString()) ?? 2,
       prefetchEnabled: m["prefetchEnabled"] != false,
       prefetchCount: int.tryParse((m["prefetchCount"] ?? 2).toString()) ?? 2,
       lmsServers: lmsServers,

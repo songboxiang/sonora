@@ -16,6 +16,7 @@ import "core/lyrics.dart";
 import "lyrics/online.dart";
 import "core/pinyin.dart";
 import "core/metadata_cache.dart";
+import "core/lyric_cache.dart";
 import "core/scraper.dart";
 import "lms/protocol.dart";
 import "lms/sync.dart";
@@ -152,6 +153,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Map<String, String> _artistCoverUrls = <String, String>{};
   Map<String, String> _trackInfo = const <String, String>{};
   String _lyricSource = "";
+  /// Raw LRC text behind the currently displayed lyrics, when downloaded.
+  String _lyricRawText = "";
+  String _lyricCacheKey = "";
   bool _scraping = false;
 
   /// OpenSubsonic address actually selected after LAN/WAN probing.
@@ -332,6 +336,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         .whereType<_FavoriteEntry>()
         .toList();
     if (!sonoraHeadless) metadataCache.prune();
+    lyricCache.maxBytes = _settings.lyricCacheMaxMb * 1024 * 1024;
+    if (!sonoraHeadless) lyricCache.prune();
     _lmsNameCtrl.text = _settings.lmsName;
     _host.text = _settings.lmsHost;
     _port.text = _settings.lmsPort;
@@ -3549,15 +3555,24 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
     final meta = await metaFuture;
     if (!mounted) return;
+    final localLyric = lyricCache.read(
+      lyricCacheKey(song.title, song.artist, song.album),
+    );
     final info = <String, String>{};
     final note = meta[1] as String? ?? "";
     final bio = meta[2] as String? ?? "";
     if (note.isNotEmpty) info["专辑介绍"] = note;
     if (bio.isNotEmpty) info["艺人介绍"] = bio;
     setState(() {
-      _lyrics = meta[0] as List<LyricLine>? ?? const <LyricLine>[];
+      _lyrics = localLyric != null
+          ? parseLrc(localLyric["raw"] ?? "")
+          : (meta[0] as List<LyricLine>? ?? const <LyricLine>[]);
       _lastLyricScrollIndex = -1;
-      _lyricSource = "OpenSubsonic 服务端";
+      _lyricSource = localLyric != null
+          ? "本地歌词 · ${localLyric["source"] ?? "已下载"}"
+          : "OpenSubsonic 服务端";
+      _lyricRawText = localLyric?["raw"] ?? "";
+      _lyricCacheKey = lyricCacheKey(song.title, song.artist, song.album);
       _trackInfo = info;
     });
   }
@@ -4946,6 +4961,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final target = _target;
     if (target == null || trackId.isEmpty) return;
     final info = await fetchLmsTrackInfo(target, trackId, onError: _log);
+    final localLyric = lyricCache.read(
+      lyricCacheKey(_status.title, _status.artist, _status.album),
+    );
     final result = await fetchResolvedLyrics(
       target,
       trackId,
@@ -4965,9 +4983,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (!mounted || _status.trackId != trackId) return;
     setState(() {
       _trackInfo = <String, String>{...info, ...bios};
-      _lyrics = result.lines;
+      _lyrics = localLyric != null
+          ? parseLrc(localLyric["raw"] ?? "")
+          : result.lines;
       _lastLyricScrollIndex = -1;
-      _lyricSource = result.source;
+      _lyricSource = localLyric != null
+          ? "本地歌词 · ${localLyric["source"] ?? "已下载"}"
+          : result.source;
+      _lyricRawText = localLyric?["raw"] ?? "";
+      _lyricCacheKey = lyricCacheKey(_status.title, _status.artist, _status.album);
     });
   }
 
@@ -5696,6 +5720,19 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
         ),
+        if (_lyricRawText.isNotEmpty && !_lyricSource.startsWith("本地歌词"))
+          TextButton.icon(
+            onPressed: () => unawaited(_downloadCurrentLyric()),
+            icon: const Icon(Icons.download_outlined, size: 14),
+            label: const Text("下载歌词", style: TextStyle(fontSize: 11)),
+            style: ButtonStyle(
+              minimumSize: WidgetStateProperty.all<Size>(const Size(0, 0)),
+              padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
+                const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              ),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
         Tooltip(
           message: "歌词提前 0.5 秒",
           child: OutlinedButton(
@@ -5747,9 +5784,35 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _lyrics = lines;
       _lastLyricScrollIndex = -1;
       _lyricSource = picked.source;
+      _lyricRawText = picked.raw;
+      _lyricCacheKey =
+          lyricCacheKey(_status.title, _status.artist, _status.album);
       _lyricOffsetMs = 0;
     });
-    _log("更换歌词：${picked.source} ${lines.length} 行");
+    _log("更换歌词：${picked.source} ${lines.length} 行（点「下载歌词」可保存）");
+  }
+
+  /// Explicit, user-triggered persistence: online search results are never
+  /// written to disk unless the listener asks for it.
+  Future<void> _downloadCurrentLyric() async {
+    if (_lyricRawText.trim().isEmpty || _lyricCacheKey.isEmpty) return;
+    final source = _lyricSource.startsWith("本地歌词")
+        ? "已下载歌词"
+        : _lyricSource;
+    lyricCache.write(_lyricCacheKey, _lyricRawText, source);
+    final stats = lyricCache.stats();
+    if (!mounted) return;
+    setState(() {
+      _lyricSource = "本地歌词 · $source";
+    });
+    _log("歌词已下载到本地：${_status.title}（${stats["entries"]} 首）");
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("歌词已保存 · 共 ${stats["entries"]} 首"),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   /// Keeps the highlighted lyric around the vertical centre of the panel.
@@ -6693,6 +6756,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   unawaited(_saveSettings());
                 },
               ),
+              const Divider(height: 26),
+              Text("歌词缓存", style: SonoraType.displayOf(17)),
+              const SizedBox(height: 6),
+              const Text(
+                "只在歌词区点「下载歌词」时保存；下次播放同一首歌直接使用，不再联网搜索。",
+                style: TextStyle(fontSize: 11, color: SonoraColors.text3),
+              ),
+              const SizedBox(height: 8),
+              _lyricCacheSection(textStyle),
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: () => unawaited(_clearCacheNow()),
@@ -6713,10 +6785,76 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     ];
   }
 
+  Widget _lyricCacheSection(TextStyle textStyle) {
+    final stats = lyricCache.stats();
+    final entries = stats["entries"] as int;
+    final bytes = stats["bytes"] as int;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _statusRow(
+          "当前占用",
+          "$entries 首 · ${(bytes / 1024).toStringAsFixed(1)} KiB",
+        ),
+        _statusRow("容量上限", "${_settings.lyricCacheMaxMb} MB"),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Text("容量上限", style: SonoraType.displayOf(14)),
+            const SizedBox(width: 12),
+            DropdownButton<int>(
+              value: _settings.lyricCacheMaxMb,
+              items: const <int>[1, 2, 5, 10]
+                  .map(
+                    (v) => DropdownMenuItem<int>(
+                      value: v,
+                      child: Text("$v MB"),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() => _settings.lyricCacheMaxMb = v);
+                unawaited(_applyCacheSettings());
+              },
+            ),
+            const Spacer(),
+            OutlinedButton.icon(
+              onPressed: () => unawaited(_clearLyricCacheNow()),
+              icon: const Icon(Icons.delete_outline, size: 16),
+              label: const Text("清理歌词"),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          "超出上限时按最近使用顺序淘汰最旧歌词；手动清理不可恢复。",
+          style: textStyle,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _clearLyricCacheNow() async {
+    lyricCache.clear();
+    if (!mounted) return;
+    setState(() {});
+    _log("已清理全部下载歌词");
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("已清理全部下载歌词"),
+        duration: Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   Future<void> _applyCacheSettings() async {
     _audioCache
       ..maxBytes = _settings.cacheMaxMb * 1024 * 1024
       ..ttl = Duration(days: _settings.cacheTtlDays);
+    lyricCache.maxBytes = _settings.lyricCacheMaxMb * 1024 * 1024;
+    lyricCache.prune();
     await _saveSettings();
     await _audioCache.expire(keepPath: _audio?.localPath);
     await _audioCache.trim(keepPath: _audio?.localPath);
