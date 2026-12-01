@@ -25,6 +25,7 @@ Map<String, dynamic> parseJson(String s) =>
 
 /// Reads JSON or key=value credential files. Values are never logged.
 Map<String, String> readCreds(String path) {
+  if (path.trim().isEmpty) return <String, String>{};
   final f = File(path);
   if (!f.existsSync()) return <String, String>{};
   final raw = f.readAsStringSync();
@@ -103,7 +104,7 @@ LmsTarget lmsTargetFromArgs(List<String> args) {
     if (configuredSlim != null) slimPort = configuredSlim;
   }
   return LmsTarget(
-    host: host ?? "192.168.199.2",
+    host: host ?? "",
     port: port,
     slimPort: slimPort,
     user: user,

@@ -185,8 +185,11 @@ class NavidromeAudio {
           unawaited(_fetchChunk(url, offset, gen));
         },
         onBuffering: (isBuffering, handle, time) {
-          if (_generation != gen) return;
-          _setPlaying(!isBuffering && _handle != null && _playing);
+          // Buffering is a transport detail, not a user pause. Folding the
+          // current _playing into this condition latched it to false after
+          // the first buffer, so the transport icon stayed on "play" while
+          // audio was actually running. Playing state belongs to _setPlaying
+          // driven by start / pause / resume / completion.
         },
       );
       _startHandle(gen);

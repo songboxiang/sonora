@@ -230,7 +230,7 @@ List<String> buildCoreArgs({
 }
 
 /// 未显式填写凭证路径时的默认值。
-const String defaultNavCredsPath = "/Users/song/navidrome_creds.json";
+const String defaultNavCredsPath = "";
 
 /// 一台兼容 OpenSubsonic / Subsonic 的服务器配置。
 class OpenSubsonicServer {
@@ -445,12 +445,12 @@ class LyricServer {
 class AppSettings {
   AppSettings({
     this.lmsName = "我的 LMS 服务器",
-    this.lmsHost = "192.168.199.2",
+    this.lmsHost = "",
     this.lmsPort = "9000",
     this.slimPort = "3483",
     this.lmsUser = "",
     this.lmsPassword = "",
-    this.lmsCredsPath = "/Users/song/.squeezelite_gui/config.json",
+    this.lmsCredsPath = "",
     List<OpenSubsonicServer>? servers,
     this.activeServerId = "default",
     this.activeLibrary = "lms",
@@ -477,7 +477,7 @@ class AppSettings {
              const OpenSubsonicServer(
                id: "default",
                name: "我的音乐服务器",
-               host: "192.168.199.2:4533",
+               host: "",
              ),
            ],
        lmsServers =
@@ -653,7 +653,7 @@ class AppSettings {
         OpenSubsonicServer(
           id: "default",
           name: "我的音乐服务器",
-          host: host.isEmpty ? "192.168.199.2:4533" : host,
+          host: host,
           user: user,
           password: password,
           credsPath: creds.isEmpty ? defaultNavCredsPath : creds,
@@ -674,14 +674,12 @@ class AppSettings {
         LmsServer(
           id: "lms-default",
           name: (m["lmsName"] ?? "我的 LMS 服务器").toString(),
-          host: (m["lmsHost"] ?? "192.168.199.2").toString(),
+          host: (m["lmsHost"] ?? "").toString(),
           port: (m["lmsPort"] ?? "9000").toString(),
           slimPort: (m["slimPort"] ?? "3483").toString(),
           user: (m["lmsUser"] ?? "").toString(),
           password: (m["lmsPassword"] ?? "").toString(),
-          credsPath:
-              (m["lmsCredsPath"] ?? "/Users/song/.squeezelite_gui/config.json")
-                  .toString(),
+          credsPath: (m["lmsCredsPath"] ?? "").toString(),
         ),
       );
     }

@@ -95,7 +95,7 @@ void main() {
       await store.save(s);
       expect(SettingsStore(path: path).load().lmsHost, "10.0.0.2");
       File(path).writeAsStringSync("not json");
-      expect(SettingsStore(path: path).load().lmsHost, "192.168.199.2");
+      expect(SettingsStore(path: path).load().lmsHost, "");
     });
   });
 

@@ -174,20 +174,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   String _libraryView = "grid";
   String _librarySort = "name";
   String _letterFilter = "";
-  final _host = TextEditingController(text: "192.168.199.2");
+  final _host = TextEditingController();
   final _port = TextEditingController(text: "9000");
   final _slim = TextEditingController(text: "3483");
   final _user = TextEditingController();
   final _pass = TextEditingController();
-  final _lmsCreds = TextEditingController(
-    text: "/Users/song/.squeezelite_gui/config.json",
-  );
+  final _lmsCreds = TextEditingController();
   final _navName = TextEditingController(text: "我的音乐服务器");
-  final _navHost = TextEditingController(text: "192.168.199.2:4533");
+  final _navHost = TextEditingController();
   final _navExternalHost = TextEditingController();
-  final _navCreds = TextEditingController(
-    text: "/Users/song/navidrome_creds.json",
-  );
+  final _navCreds = TextEditingController();
   final _navUser = TextEditingController();
   final _navPass = TextEditingController();
   final _navSearch = TextEditingController();
@@ -1064,16 +1060,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   TextButton(
                     onPressed: _busy
                         ? null
-                        : () => unawaited(() async {
-                            try {
-                              await _switchLmsServer(lms.id);
-                            } finally {
-                              final nav = _settingsScaffoldKey.currentContext;
-                              if (nav != null && nav.mounted) {
-                                Navigator.of(nav).pop();
-                              }
-                            }
-                          }()),
+                        : () => unawaited(_switchLmsServer(lms.id)),
                     child: const Text("切换"),
                   ),
                 TextButton(
@@ -1126,16 +1113,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   TextButton(
                     onPressed: _busy
                         ? null
-                        : () => unawaited(() async {
-                            try {
-                              await _switchServer(server.id);
-                            } finally {
-                              final nav = _settingsScaffoldKey.currentContext;
-                              if (nav != null && nav.mounted) {
-                                Navigator.of(nav).pop();
-                              }
-                            }
-                          }()),
+                        : () => unawaited(_switchServer(server.id)),
                     child: const Text("切换"),
                   ),
                 TextButton(
@@ -2676,7 +2654,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
     final hostCtrl = TextEditingController(
       text: type == SonoraServerType.lms
-          ? (lms?.host ?? "192.168.199.2")
+          ? (lms?.host ?? "")
           : (sub?.host ?? ""),
     );
     final portCtrl = TextEditingController(
@@ -3091,7 +3069,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       await _stopCore();
       await _saveSettings();
       _settingsRevision.value++;
-      await _loadAlbums(force: true);
+      // Do not hold the settings UI hostage to probing plus three concurrent
+      // catalogue fetches. The background refresh reports its own connection
+      // status, so the server page updates in place while staying usable.
+      unawaited(_loadAlbums(force: true, quiet: true));
       if (mounted) _settingsRevision.value++;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -4117,10 +4098,18 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _log("$_currentServerName 内外网均不可达，暂用 ${hosts.first}");
   }
 
-  Future<void> _loadAlbums({bool force = false}) async {
+  Future<void> _loadAlbums({bool force = false, bool quiet = false}) async {
     if (_activeLibrary == "navidrome") await _ensureNavHost();
     final target = _navidromeTarget();
-    if (target == null) return;
+    if (target == null) {
+      if (mounted) {
+        setState(() {
+          _navConnected = false;
+          _navStatusText = "未连接 · 凭证不完整";
+        });
+      }
+      return;
+    }
     final sid = _settings.activeServerId;
     final albumKey = "nav:$sid:albums";
     final artistKey = "nav:$sid:artists";
@@ -4164,7 +4153,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       return;
     }
     applyCache();
-    if (mounted) setState(() => _busy = true);
+    if (!quiet && mounted) setState(() => _busy = true);
     try {
       final info = _navLastProbe ??
           await probeNavidrome(
@@ -4218,8 +4207,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       }
       _log("$_currentServerName 专辑 ${albums.length} 张");
       unawaited(_loadArtistImages());
+    } catch (e) {
+      _log("曲库加载失败 ${e.toString().split("\n").first}");
+      if (mounted) {
+        setState(() {
+          _navConnected = false;
+          _navStatusText = "未连接 · 曲库加载失败";
+        });
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (!quiet && mounted) setState(() => _busy = false);
     }
   }
 
