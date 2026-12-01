@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 
 import "../core/lyrics.dart";
 
@@ -107,6 +108,14 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   final ValueNotifier<bool> _chromeVisible = ValueNotifier<bool>(true);
   Timer? _idleTimer;
   static const Duration _idleDelay = Duration(seconds: 5);
+  static const Duration _fadeIn = Duration(milliseconds: 150);
+  static const Duration _fadeOut = Duration(milliseconds: 300);
+
+  bool _onKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) _wakeChrome();
+    // Return false so text fields and shortcuts still receive the key.
+    return false;
+  }
 
   void _armIdleTimer() {
     _idleTimer?.cancel();
@@ -125,7 +134,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       valueListenable: _chromeVisible,
       builder: (context, visible, _) => AnimatedOpacity(
         opacity: visible ? 1 : 0,
-        duration: const Duration(milliseconds: 280),
+        duration: visible ? _fadeIn : _fadeOut,
         child: IgnorePointer(ignoring: !visible, child: child),
       ),
     );
@@ -139,6 +148,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       duration: const Duration(milliseconds: 850),
     );
     if (widget.playing) _pulse.repeat(reverse: true);
+    HardwareKeyboard.instance.addHandler(_onKeyEvent);
     _armIdleTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
   }
@@ -182,6 +192,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   @override
   void dispose() {
     _idleTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     _chromeVisible.dispose();
     _pulse.dispose();
     super.dispose();
@@ -194,8 +205,13 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   @override
   Widget build(BuildContext context) {
     return Listener(
+      // Respond anywhere inside the stage, including gaps without children.
+      behavior: HitTestBehavior.translucent,
       onPointerMove: (_) => _wakeChrome(),
+      onPointerHover: (_) => _wakeChrome(),
       onPointerDown: (_) => _wakeChrome(),
+      onPointerUp: (_) => _wakeChrome(),
+      onPointerSignal: (_) => _wakeChrome(),
       child: ValueListenableBuilder<bool>(
       valueListenable: widget.focusMode,
       builder: (context, focus, _) {

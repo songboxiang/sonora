@@ -7191,8 +7191,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                                       ),
                                       child: _libraryStatusRow(),
                                     ),
-                                    SizedBox(
-                                      height: headerHeight,
+                                    // Fit the header to its content; only
+                                    // scroll internally when it grows tall.
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: headerHeight,
+                                      ),
                                       child: SingleChildScrollView(
                                         padding: const EdgeInsets.fromLTRB(
                                           12, 6, 12, 0,

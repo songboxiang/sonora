@@ -1,5 +1,6 @@
 // 大屏模式的独立视觉布局测试（与播放器页面解耦）。
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:sonora/ui/big_screen.dart";
 
@@ -175,6 +176,21 @@ void main() {
     await tester.tap(find.byTooltip("歌词"));
     await tester.pumpAndSettle();
     expect(find.text("歌词已隐藏"), findsOneWidget);
+  });
+
+  testWidgets("静止淡出后，任意按键立即恢复外围控件", (tester) async {
+    await pumpSubject(tester);
+    Finder chromeFinder() => find.ancestor(
+          of: find.byKey(const Key("big-screen-topbar")),
+          matching: find.byType(AnimatedOpacity),
+        ).first;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(chromeFinder()).opacity, 0.0);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(chromeFinder()).opacity, 1.0);
   });
 
   testWidgets("静止后外围控件淡出，指针移动后恢复", (tester) async {
