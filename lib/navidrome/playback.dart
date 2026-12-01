@@ -4,11 +4,11 @@ import "../core/models.dart";
 
 /// Queue policy for Navidrome playback.
 ///
-/// Navidrome streams one URL at a time through `AudioPlayer.setUrl`, so
-/// just_audio's `LoopMode.all` and shuffle cannot advance our own song list —
-/// with a single item they behave exactly like repeat-one. Keeping the policy
-/// here makes it testable without an audio engine and lets the engine handle
-/// only the one mode it can enforce reliably.
+/// The in-app engine plays one source at a time through SoLoud, so its loop
+/// and shuffle flags cannot advance our own song list — with a single source
+/// they behave exactly like repeat-one. Keeping the policy here makes it
+/// testable without an audio engine and lets the engine handle only the one
+/// mode it can enforce reliably.
 class NavidromeQueue {
   const NavidromeQueue._();
 

@@ -112,7 +112,7 @@ AudioDiagnostic buildAudioDiagnostic({
         label: "播放链路",
         ok: false,
         level: 2,
-        detail: "当前是 OpenSubsonic/Navidrome：just_audio 经系统混音，无法保证 bit-perfect。请切到 LMS 模式用 squeezelite 输出。",
+        detail: "当前是 OpenSubsonic/Navidrome：SoLoud 经系统混音，无法保证 bit-perfect。请切到 LMS 模式用 squeezelite 输出。",
       ),
     );
   } else {

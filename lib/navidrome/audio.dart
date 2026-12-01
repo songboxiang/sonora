@@ -119,19 +119,20 @@ class NavidromeAudio {
     // Preferred: a complete local copy. SoLoud decodes FLAC natively with a
     // real duration and precise seek, so no ALAC transcode is needed.
     final cached = _cache.existingPath(key);
-    if (cached != null) {
-      await _playLocal(
-        cached,
-        id: id,
-        gen: gen,
-        song: song,
-        initialPosition: initialPosition,
-      );
+    if (cached != null &&
+        await _playLocal(
+          cached,
+          id: id,
+          gen: gen,
+          song: song,
+          initialPosition: initialPosition,
+        )) {
       if (!ready.isCompleted) ready.complete();
       return;
     }
 
-    // No cache yet: stream over HTTP with pull-buffer (边下边播). Fetch the
+    // No usable local copy (or a corrupt one): stream over HTTP with the
+    // pull buffer (边下边播). Fetch the
     // total length first, then let SoLoud request byte ranges on demand.
     _usingLocal = false;
     _localFile = null;
@@ -182,7 +183,7 @@ class NavidromeAudio {
     ));
   }
 
-  Future<void> _playLocal(
+  Future<bool> _playLocal(
     String path, {
     required String id,
     required int gen,
@@ -204,10 +205,19 @@ class NavidromeAudio {
       _startHandle(gen, initialPosition: initialPosition);
       _log("命中本地缓存，直接播放：${song.title}");
       onCacheReady?.call();
+      return true;
     } catch (e) {
       _log("本地缓存播放失败，改用网络流：${e.toString().split("\n").first}");
       _usingLocal = false;
       _localFile = null;
+      final broken = _source;
+      _source = null;
+      if (broken != null && _initialized) {
+        try {
+          await _engine.disposeSource(broken);
+        } catch (_) {}
+      }
+      return false;
     }
   }
 
@@ -221,7 +231,6 @@ class NavidromeAudio {
     if (initialPosition != null && initialPosition > Duration.zero) {
       _engine.seek(_handle!, initialPosition);
     }
-    _engine.setLooping(_handle!, _looping);
     _position = initialPosition ?? Duration.zero;
     _setPlaying(true);
     _startTicker(gen);
@@ -231,7 +240,19 @@ class NavidromeAudio {
     try {
       final res = await _http.head(Uri.parse(url));
       final len = res.headers['content-length'];
-      if (len != null && len.isNotEmpty) return int.parse(len);
+      final parsed = int.tryParse(len ?? '') ?? 0;
+      if (parsed > 0) return parsed;
+    } catch (_) {}
+    // Some servers reject HEAD. A one-byte Range GET still reveals the total.
+    try {
+      final req = http.Request('GET', Uri.parse(url))
+        ..headers['Range'] = 'bytes=0-0';
+      final res = await _http.send(req);
+      final range = res.headers['content-range'] ?? '';
+      final match = RegExp(r'bytes\s+\d+-(\d+)/(\d+)').firstMatch(range);
+      final total = int.tryParse(match?.group(2) ?? '') ?? 0;
+      await res.stream.drain<void>();
+      if (total > 0) return total;
     } catch (_) {}
     return 0;
   }
@@ -385,7 +406,6 @@ class NavidromeAudio {
 
   Future<void> dispose() async {
     await _stopCurrent(advanceGeneration: true);
-    _ticker?.cancel();
     await _positionCtrl.close();
     await _durationCtrl.close();
     await _stateCtrl.close();

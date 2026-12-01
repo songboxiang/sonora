@@ -244,7 +244,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   void _scheduleFullscreenRefresh() {
-    if (_revisionScheduled || !mounted) return;
+    if (_revisionScheduled || !mounted || !_playerOpen) return;
     _revisionScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _revisionScheduled = false;
@@ -280,6 +280,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   bool _prefetching = false;
   String _currentCacheKey = "";
   bool _audioSubscribed = false;
+  StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<Duration?>? _durationSub;
+  StreamSubscription<PlayerState>? _stateSub;
   bool _autoAdvancing = false;
   /// Incremented on each Navidrome track load. A decoded duration from the
   /// previous track is stale until durationStream reports the new one.
@@ -424,8 +427,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _focusMode.dispose();
     _playerRevision.dispose();
     _logs.dispose();
+    _syncRevision.dispose();
     _lyricScroll.dispose();
     _bigScreenLyricScroll.dispose();
+    _positionSub?.cancel();
+    _durationSub?.cancel();
+    _stateSub?.cancel();
     _timer?.cancel();
     unawaited(_runner?.stop());
     unawaited(_audio?.dispose());
@@ -462,7 +469,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.detached) unawaited(_stopCore());
+    if (state == AppLifecycleState.detached) {
+      unawaited(_stopCore());
+      closeHttpClient();
+    }
   }
 
   String get _favoriteServerId =>
@@ -665,16 +675,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  Directory? _logDir;
+
   void _log(String line) {
     final stamped =
         "${DateTime.now().toIso8601String().substring(11, 19)} $line";
     // Mirror the log to disk synchronously so concurrent lines cannot
-    // interleave and corrupt the file. Failures never affect playback.
+    // interleave. Resolve the directory once instead of stat-ing it per line.
     try {
-      final base = Platform.environment["HOME"] ?? ".";
-      final dir = Directory("$base/Library/Application Support/Sonora/Diagnostics");
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      final f = File("${dir.path}/session.log");
+      if (_logDir == null) {
+        final dir = Directory(
+          "${Platform.environment["HOME"] ?? "."}/Library/Application Support/Sonora/Diagnostics",
+        );
+        if (!dir.existsSync()) dir.createSync(recursive: true);
+        _logDir = dir;
+      }
+      final f = File("${_logDir!.path}/session.log");
       f.writeAsStringSync("$stamped\n", mode: FileMode.append);
     } catch (_) {}
     if (Platform.environment["SONORA_AUTO_CONNECT"] == "1" ||
@@ -3358,8 +3374,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void _subscribeAudio() {
     if (_audioSubscribed || _audio == null) return;
     _audioSubscribed = true;
-    _audio!.positionStream.listen((p) {
+    _positionSub = _audio!.positionStream.listen((p) {
       if (!mounted || _activeLibrary != "navidrome") return;
+      // The engine ticks five times a second. Rebuilding the whole page at
+      // that rate wastes frames; the UI only needs whole-second progress.
+      if (p.inSeconds == _status.position) return;
       setState(() {
         _status = _navStatus(
           position: p.inSeconds,
@@ -3367,12 +3386,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           playing: _audio?.isPlaying ?? false,
         );
       });
-      // Do not finish on the reported position. AVPlayer reports a nominal
-      // duration (or `nan` for raw FLAC) that need not match when the decoded
-      // audio actually ends; finishing here cuts songs off early. Completion
-      // is driven only by ProcessingState.completed below.
+      // Never finish on a reported position: only the engine's completion
+      // event means the audio really ended.
     });
-    _audio!.durationStream.listen((d) {
+    _durationSub = _audio!.durationStream.listen((d) {
       if (!mounted || _activeLibrary != "navidrome" || d == null) return;
       if (d.inSeconds > 0) _navDurationEpoch = _navLoadEpoch;
       setState(() {
@@ -3383,7 +3400,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         );
       });
     });
-    _audio!.stateStream.listen((s) {
+    _stateSub = _audio!.stateStream.listen((s) {
       if (!mounted || _activeLibrary != "navidrome") return;
       setState(() {
         _status = _navStatus(
@@ -3405,7 +3422,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (_autoAdvancing || _songs.isEmpty || _activeLibrary != "navidrome") {
       return;
     }
-    // Repeat-one is handled by just_audio and never reports completion.
+    // Repeat-one is handled by SoLoud and never reports completion.
     if (_playMode == PlayMode.loopOne) return;
     final current = _songs.indexOf(_currentSong ?? _songs.first);
     final next = NavidromeQueue.nextIndex(
@@ -3444,6 +3461,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       cache: _audioCache,
       onCacheReady: () {
         if (!mounted) return;
+        // The current copy is usable: now it is safe to warm the next tracks.
+        unawaited(_prefetchUpcoming());
         // Switching from the HTTP stream to the local file changes the decoded
         // duration. Adopt it here so the slider ends at the real audio end.
         final decoded = _audio?.duration?.inSeconds ?? 0;
@@ -3473,30 +3492,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     // path is used even for the first track after an LMS session.
     unawaited(_setPlayMode(_playMode));
     _log("OpenSubsonic 播放：${song.title}");
-    final lines = await fetchNavidromeLyrics(target, song.id, onError: _log);
-    final info = <String, String>{};
+    // Start metadata lookups now, but never await them before playback: the
+    // first note must not wait for lyrics / album-note HTTP round trips.
     final album = _albums.where((a) => a.name == song.album).toList();
-    if (album.isNotEmpty) {
-      final note = await fetchNavidromeAlbumNote(
-        target,
-        album.first.id,
-        onError: _log,
-      );
-      final bio = await fetchNavidromeArtistBio(
-        target,
-        album.first.artistId,
-        onError: _log,
-      );
-      if (note.isNotEmpty) info["专辑介绍"] = note;
-      if (bio.isNotEmpty) info["艺人介绍"] = bio;
-    }
-    if (!mounted) return;
-    setState(() {
-      _lyrics = lines;
-      _lastLyricScrollIndex = -1;
-      _lyricSource = "OpenSubsonic 服务端";
-      _trackInfo = info;
-    });
+    final metaFuture = Future.wait(<Future<dynamic>>[
+      fetchNavidromeLyrics(target, song.id, onError: _log),
+      if (album.isNotEmpty)
+        fetchNavidromeAlbumNote(target, album.first.id, onError: _log)
+      else
+        Future<String>.value(""),
+      if (album.isNotEmpty)
+        fetchNavidromeArtistBio(target, album.first.artistId, onError: _log)
+      else
+        Future<String>.value(""),
+    ]);
     try {
       await _audio!.playSong(
         host: target.host,
@@ -3504,9 +3513,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         song: song,
         cacheKey: _currentCacheKey,
       );
-      // setUrl/setFilePath can report a decoded duration before the stream
-      // listener has the current load epoch, leaving the slider capped by the
-      // shorter tag value. Adopt the decoded duration explicitly.
+      // The engine can report a decoded duration before the stream listener
+      // has the current load epoch. Adopt it explicitly for the slider.
       final decoded = _audio!.duration?.inSeconds ?? 0;
       if (decoded > 0) {
         _navDurationEpoch = _navLoadEpoch;
@@ -3521,10 +3529,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         }
       }
       await _audio!.setVolume(_volume / 100.0);
-      unawaited(_prefetchUpcoming());
     } catch (e) {
       _log("OpenSubsonic 播放失败 ${e.toString().split('\n').first}");
     }
+    final meta = await metaFuture;
+    if (!mounted) return;
+    final info = <String, String>{};
+    final note = meta[1] as String? ?? "";
+    final bio = meta[2] as String? ?? "";
+    if (note.isNotEmpty) info["专辑介绍"] = note;
+    if (bio.isNotEmpty) info["艺人介绍"] = bio;
+    setState(() {
+      _lyrics = meta[0] as List<LyricLine>? ?? const <LyricLine>[];
+      _lastLyricScrollIndex = -1;
+      _lyricSource = "OpenSubsonic 服务端";
+      _trackInfo = info;
+    });
   }
 
   /// Warm the next few tracks after the current one has its local copy.
@@ -3931,7 +3951,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshStatus() async {
-    if (_activeLibrary == "navidrome") await _ensureNavHost();
+    // LMS state lives on the squeezelite player; Navidrome status is pushed by
+    // the audio engine, so polling an LMS target there is pure waste.
+    if (_activeLibrary != "lms") return;
     final target = _target;
     final id = _playerId;
     if (target == null || id == null || id.isEmpty) return;
@@ -4280,7 +4302,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ? (_coreParams.deviceName.isNotEmpty
               ? _coreParams.deviceName
               : _coreParams.device)
-        : "just_audio · $_currentServerName";
+        : "SoLoud · $_currentServerName";
     Widget row(String label, String value) => Row(
           children: <Widget>[
             SizedBox(

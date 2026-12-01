@@ -27,8 +27,9 @@ class CacheStats {
 
 /// Persistent audio cache for Navidrome streaming.
 ///
-/// A full local copy is what makes AVPlayer's `seek` accurate. The cache is
-/// bounded by [maxBytes] and files unused for longer than [ttl] are removed.
+/// A complete local copy makes the next play instant and works offline. The
+/// cache is bounded by [maxBytes] and files unused for longer than [ttl] are
+/// removed.
 /// Every mutation skips the key currently being played.
 class NavidromeCache {
   NavidromeCache({
@@ -81,13 +82,6 @@ class NavidromeCache {
     return CacheStats(fileCount: files.length, totalBytes: bytes);
   }
 
-  static const List<String> knownExtensions = <String>[
-    ".flac",
-    ".mp3",
-    ".m4a",
-    ".audio",
-  ];
-
   /// Path of an already complete cached copy, regardless of audio format.
   String? existingPath(String key) {
     // Prefer m4a only to stay compatible with caches written by older builds.
@@ -99,14 +93,6 @@ class NavidromeCache {
     }
     return null;
   }
-
-  /// Returns a playable path for a cached file.
-  ///
-  /// SoLoud decodes FLAC (and every other supported format) natively with a
-  /// real duration, accurate seek and reliable completion, so no transcode is
-  /// needed any more. Kept as a passthrough for API compatibility with older
-  /// callers/tests.
-  Future<String> playablePath(String path) async => path;
 
   /// Download a track into the cache without touching the current player.
   ///
