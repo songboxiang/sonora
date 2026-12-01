@@ -1846,7 +1846,17 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     return _toggleExpansion(key, () => _groupTracks(albums));
   }
 
-  Widget _expandedTrackList(String key) {
+  Widget _trackListHeader() {
+    return Padding(
+      padding: const EdgeInsets.only(left: 56, bottom: 4),
+      child: Text("曲目 ${_expandedTracks.length} 首 · 点击直接播放"),
+    );
+  }
+
+  Widget _expandedTrackList(
+    String key, {
+    bool includeHeader = true,
+  }) {
     if (_expandedKey != key) return const SizedBox.shrink();
     if (_loadingTracks) {
       return const Padding(
@@ -1863,10 +1873,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(left: 56, bottom: 4),
-          child: Text("曲目 ${_expandedTracks.length} 首 · 点击直接播放"),
-        ),
+        if (includeHeader) _trackListHeader(),
         ..._expandedTracks.asMap().entries.map(
           (e) => _songTile(
             context,
@@ -7163,43 +7170,67 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 Column(
                   children: <Widget>[
                     Expanded(
-                      // Album detail keeps its header in place; only the track
-                      // list scrolls underneath it.
+                      // The album identity stays pinned; long descriptions
+                      // scroll inside their own header area.
                       child: _detailAlbum != null && !_showFavoritesOnly
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                                  child: _libraryStatusRow(),
-                                ),
-                                Flexible(
-                                  child: SingleChildScrollView(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12, 6, 12, 0,
+                          ? LayoutBuilder(
+                              builder: (context, constraints) {
+                                const trackHeaderHeight = 34.0;
+                                final headerHeight =
+                                    (constraints.maxHeight * 0.44).clamp(
+                                  180.0,
+                                  360.0,
+                                );
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12, 8, 12, 0,
+                                      ),
+                                      child: _libraryStatusRow(),
                                     ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: _albumDetailHeaderWidgets(),
+                                    SizedBox(
+                                      height: headerHeight,
+                                      child: SingleChildScrollView(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12, 6, 12, 0,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children:
+                                              _albumDetailHeaderWidgets(),
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                                if (_loadingTracks)
-                                  const LinearProgressIndicator(),
-                                Expanded(
-                                  child: SingleChildScrollView(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12, 0, 12, 12,
+                                    SizedBox(
+                                      height: trackHeaderHeight,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        child: _trackListHeader(),
+                                      ),
                                     ),
-                                    child: _expandedTrackList(
-                                      "album:${_detailAlbum!.id}",
+                                    if (_loadingTracks)
+                                      const LinearProgressIndicator(),
+                                    Expanded(
+                                      child: SingleChildScrollView(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12, 0, 12, 12,
+                                        ),
+                                        child: _expandedTrackList(
+                                          "album:${_detailAlbum!.id}",
+                                          includeHeader: false,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              ],
+                                  ],
+                                );
+                              },
                             )
                           : SingleChildScrollView(
                               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
