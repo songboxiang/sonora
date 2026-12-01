@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/material.dart";
 
 import "../core/lyrics.dart";
@@ -100,6 +102,35 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
   late final AnimationController _pulse;
   bool _dockExpanded = false;
 
+  /// Peripheral chrome fades out after a few seconds of inactivity and comes
+  /// back as soon as the pointer moves, like a video player's overlay.
+  final ValueNotifier<bool> _chromeVisible = ValueNotifier<bool>(true);
+  Timer? _idleTimer;
+  static const Duration _idleDelay = Duration(seconds: 5);
+
+  void _armIdleTimer() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(_idleDelay, () {
+      if (mounted && _chromeVisible.value) _chromeVisible.value = false;
+    });
+  }
+
+  void _wakeChrome() {
+    if (!_chromeVisible.value) _chromeVisible.value = true;
+    _armIdleTimer();
+  }
+
+  Widget _autoChrome(Widget child) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _chromeVisible,
+      builder: (context, visible, _) => AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 280),
+        child: IgnorePointer(ignoring: !visible, child: child),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -108,6 +139,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       duration: const Duration(milliseconds: 850),
     );
     if (widget.playing) _pulse.repeat(reverse: true);
+    _armIdleTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActive());
   }
 
@@ -149,6 +181,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
+    _chromeVisible.dispose();
     _pulse.dispose();
     super.dispose();
   }
@@ -159,7 +193,10 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
+    return Listener(
+      onPointerMove: (_) => _wakeChrome(),
+      onPointerDown: (_) => _wakeChrome(),
+      child: ValueListenableBuilder<bool>(
       valueListenable: widget.focusMode,
       builder: (context, focus, _) {
         return Stack(
@@ -187,13 +224,13 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      _topBar(),
+                      _autoChrome(_topBar()),
                       Expanded(
                         child: wide
                             ? _wideStage(width, height)
                             : _compactStage(width, height),
                       ),
-                      _dock(full: width >= 1180),
+                      _autoChrome(_dock(full: width >= 1180)),
                     ],
                   );
                 },
@@ -202,6 +239,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           ],
         );
       },
+    ),
     );
   }
 
@@ -790,7 +828,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                 Expanded(child: _lyrics()),
                 if (widget.panels.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 12),
-                  _panels(),
+                  _autoChrome(_panels()),
                 ],
               ],
             ),
@@ -814,7 +852,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           SizedBox(height: (height * 0.3).clamp(150.0, 260.0), child: _lyrics()),
           if (widget.panels.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
-            SizedBox(height: 150, child: _panels()),
+            _autoChrome(SizedBox(height: 150, child: _panels())),
           ],
         ],
       ),
@@ -1016,45 +1054,43 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            const Text(
-              "歌词",
-              style: TextStyle(
-                fontSize: 12,
-                letterSpacing: 3.4,
-                color: SonoraColors.text2,
+        _autoChrome(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const Text(
+                    "歌词",
+                    style: TextStyle(
+                      fontSize: 12,
+                      letterSpacing: 3.4,
+                      color: SonoraColors.text2,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (widget.lyricsVisible && widget.lyrics.isNotEmpty)
+                    const Text(
+                      "LIVE",
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 2.4,
+                        fontWeight: FontWeight.w700,
+                        color: SonoraColors.gold,
+                      ),
+                    ),
+                ],
               ),
-            ),
-            const Spacer(),
-            if (widget.lyricsVisible && widget.lyrics.isNotEmpty)
-              const Text(
-                "LIVE",
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 2.4,
-                  fontWeight: FontWeight.w700,
-                  color: SonoraColors.gold,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (widget.lyricTools != null) ...<Widget>[
-          widget.lyricTools!,
-          const SizedBox(height: 6),
-        ],
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: const Color(0x290F0E0C),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0x26E3A45A)),
-            ),
-            child: body,
+              const SizedBox(height: 10),
+              if (widget.lyricTools != null) ...<Widget>[
+                widget.lyricTools!,
+                const SizedBox(height: 6),
+              ],
+            ],
           ),
         ),
+        // Lyrics sit directly on the ambient backdrop: no card frame.
+        Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: body)),
       ],
     );
   }

@@ -176,4 +176,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("歌词已隐藏"), findsOneWidget);
   });
+
+  testWidgets("静止后外围控件淡出，指针移动后恢复", (tester) async {
+    await pumpSubject(tester);
+    Finder chromeFinder() => find.ancestor(
+          of: find.byKey(const Key("big-screen-topbar")),
+          matching: find.byType(AnimatedOpacity),
+        ).first;
+    expect(tester.widget<AnimatedOpacity>(chromeFinder()).opacity, 1.0);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(chromeFinder()).opacity, 0.0);
+
+    final point = tester.getCenter(find.byKey(const Key("big-screen-cover")));
+    final move = PointerMoveEvent(pointer: 1, position: point);
+    tester.binding.dispatchEvent(
+      move,
+      tester.hitTestOnBinding(point),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(chromeFinder()).opacity, 1.0);
+  });
 }

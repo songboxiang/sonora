@@ -1929,7 +1929,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
-  List<Widget> _albumDetailWidgets() {
+  /// Everything above the track list on the album detail page.
+  List<Widget> _albumDetailHeaderWidgets() {
     final album = _detailAlbum!;
     return <Widget>[
       Row(
@@ -1998,6 +1999,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       const SizedBox(height: 4),
       _scrapeButton("albumDetail", label: "刮削专辑/艺人资料"),
       const SizedBox(height: 10),
+    ];
+  }
+
+  List<Widget> _albumDetailWidgets() {
+    final album = _detailAlbum!;
+    return <Widget>[
+      ..._albumDetailHeaderWidgets(),
       if (_loadingTracks) const LinearProgressIndicator(),
       _expandedTrackList("album:${album.id}"),
     ];
@@ -7155,60 +7163,62 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 Column(
                   children: <Widget>[
                     Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Row(
+                      // Album detail keeps its header in place; only the track
+                      // list scrolls underneath it.
+                      child: _detailAlbum != null && !_showFavoritesOnly
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: <Widget>[
-                                Expanded(
-                                  child: Text(
-                                    "连接状态：${_activeLibrary == "lms" ? "$_lmsVersion · $_coreStatus · $_settings.lmsName" : "$_navStatusText · $_currentServerName"}",
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: SonoraColors.text3,
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                                  child: _libraryStatusRow(),
+                                ),
+                                Flexible(
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12, 6, 12, 0,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: _albumDetailHeaderWidgets(),
                                     ),
                                   ),
                                 ),
-                                TextButton.icon(
-                                  onPressed: () => setState(
-                                    () => _showFavoritesOnly =
-                                        !_showFavoritesOnly,
-                                  ),
-                                  icon: Icon(
-                                    _showFavoritesOnly
-                                        ? Icons.favorite
-                                        : Icons.favorite_border,
-                                    size: 13,
-                                    color: SonoraColors.gold,
-                                  ),
-                                  label: Text(
-                                    "我的收藏 ${_visibleFavorites.length}",
-                                    style: const TextStyle(fontSize: 11),
+                                if (_loadingTracks)
+                                  const LinearProgressIndicator(),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12, 0, 12, 12,
+                                    ),
+                                    child: _expandedTrackList(
+                                      "album:${_detailAlbum!.id}",
+                                    ),
                                   ),
                                 ),
-                                if (_busy)
-                                  const SizedBox(
-                                    width: 12,
-                                    height: 12,
-                                    child:
-                                        CircularProgressIndicator(strokeWidth: 2),
-                                  ),
                               ],
+                            )
+                          : SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  _libraryStatusRow(),
+                                  const SizedBox(height: 6),
+                                  if (_showFavoritesOnly)
+                                    ..._favoriteSongsWidgets(),
+                                  if (!_showFavoritesOnly &&
+                                      _activeLibrary == "lms")
+                                    ..._lmsLibraryWidgets(),
+                                  if (!_showFavoritesOnly &&
+                                      _activeLibrary == "navidrome")
+                                    ..._navLibraryWidgets(),
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 6),
-                            if (_showFavoritesOnly) ..._favoriteSongsWidgets(),
-                            if (!_showFavoritesOnly && _activeLibrary == "lms")
-                              ..._lmsLibraryWidgets(),
-                            if (!_showFavoritesOnly &&
-                                _activeLibrary == "navidrome")
-                              ..._navLibraryWidgets(),
-                          ],
-                        ),
-                      ),
                     ),
                     _bottomPlayerBar(),
                   ],
@@ -7222,6 +7232,41 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               ],
             ),
       ),
+    );
+  }
+
+  /// Connection status row shared by the library and pinned album detail.
+  Widget _libraryStatusRow() {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            "连接状态：${_activeLibrary == "lms" ? "$_lmsVersion · $_coreStatus · $_settings.lmsName" : "$_navStatusText · $_currentServerName"}",
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+          ),
+        ),
+        TextButton.icon(
+          onPressed: () =>
+              setState(() => _showFavoritesOnly = !_showFavoritesOnly),
+          icon: Icon(
+            _showFavoritesOnly ? Icons.favorite : Icons.favorite_border,
+            size: 13,
+            color: SonoraColors.gold,
+          ),
+          label: Text(
+            "我的收藏 ${_visibleFavorites.length}",
+            style: const TextStyle(fontSize: 11),
+          ),
+        ),
+        if (_busy)
+          const SizedBox(
+            width: 12,
+            height: 12,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+      ],
     );
   }
 
