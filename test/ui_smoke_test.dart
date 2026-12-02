@@ -78,6 +78,8 @@ void main() {
     expect(find.text("我的音乐服务器"), findsWidgets);
     expect(find.text("添加服务器"), findsOneWidget);
     expect(find.text("扫描设备"), findsOneWidget);
+    expect(find.text("独占输出（LMS · 码率直通）"), findsOneWidget);
+    expect(find.text("验证输出链路"), findsOneWidget);
     expect(find.textContaining("设备显示名称"), findsOneWidget);
     expect(find.text("参数配置"), findsOneWidget);
     expect(find.text("连接并自动拉起核心"), findsOneWidget);

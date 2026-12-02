@@ -137,13 +137,26 @@ const Map<String, String> coreParamHelp = <String, String>{
   "deviceName": "给设备起一个易记的名字，只是在本软件里显示，不会写回系统。",
   "playerName": "-n：LMS 里显示的播放器名称。改名后 LMS 会把它当成一个新播放器。",
   "latencyMs": "-a 第一段：目标延迟（毫秒）。越小响应越快，太小可能爆音；一般 10~30。",
-  "allowResample": "-a 第二段：是否允许 macOS 重采样。0=不重采样（码率直通，音质最佳）；1=兼容性好但精度会损失。",
+  "allowResample": "独占输出（码率直通）：禁止 macOS 重采样（-a <延迟>:0），按曲目原始采样率直连 DAC。开启后仍走系统混音器，不等同于 Audirvana 式设备独占，其他应用仍可发声。",
   "rates": "-r：告诉 LMS 本机支持的采样率范围，如 44100-384000 或 44100,48000,96000,192000。",
   "dop": "-D：设备支持 DSD over PCM 时打开，可把 DSD 信号以 DoP 直通给 DAC。不支持的设备请关闭。",
   "buffers": "-b：流缓冲/输出缓冲（KB）。大缓冲更稳但延迟更高；默认 2048:3445。",
   "modelName": "-M：上报给 LMS 的播放器型号，仅用于显示与皮肤匹配，可留空。",
   "extraArgs": "其它原样追加给 squeezelite 的参数，例如 -c flac,pcm,dsd；不了解时留空。",
 };
+
+/// P0：LMS 输出模式的一行摘要，设置页与音质卡片共用。
+String lmsOutputModeLabel(CoreParams params) =>
+    params.allowResample
+        ? "允许 macOS 重采样（-a ${params.latencyMs}:1）"
+        : "独占输出 · 码率直通（-a ${params.latencyMs}:0）";
+
+/// P0：能力边界。UI 与诊断报告必须如实告知，不夸大为设备独占。
+const String lmsExclusiveBoundary =
+    "独占输出只让 squeezelite 禁止 macOS 重采样（-a <延迟>:0），"
+    "按曲目原始采样率直连 DAC；"
+    "系统混音器仍在，其他应用仍可发声，"
+    "不等同于 Audirvana 式设备独占。";
 
 /// 预设一键填入参数；用户改动任何一项后 profile 变为 custom。
 CoreParams paramsForProfile(

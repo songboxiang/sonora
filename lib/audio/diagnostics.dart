@@ -128,12 +128,22 @@ AudioDiagnostic buildAudioDiagnostic({
   // The decisive switch: -a <latency>:0 means "do not allow OS resampling".
   checks.add(
     AudioCheck(
-      label: "系统重采样开关 (-a)",
+      label: "独占输出（码率直通 -a）",
       ok: isLms && !params.allowResample,
-      level: 2,
-      detail: params.allowResample
-          ? "allowResample=true → -a $params.latencyMs:1，macOS 可重采样，非 bit-perfect。"
-          : "allowResample=false → -a $params.latencyMs:0，禁止 macOS 重采样。",
+      level: isLms && !params.allowResample ? 0 : 2,
+      detail: !isLms
+          ? "当前非 LMS 轨：Navidrome/SoLoud 经系统混音，没有 squeezelite 独占输出开关。"
+          : (params.allowResample
+              ? "独占输出未开启 → -a $params.latencyMs:1，macOS 可重采样，非 bit-perfect。"
+              : "独占输出已开启 → -a $params.latencyMs:0，禁止 macOS 重采样。"),
+    ),
+  );
+
+  checks.add(
+    AudioCheck(
+      label: "独占输出能力边界",
+      ok: true,
+      detail: lmsExclusiveBoundary,
     ),
   );
 
@@ -205,7 +215,7 @@ AudioDiagnostic buildAudioDiagnostic({
   if (score > 100) score = 100;
 
   final verdict = score >= 85
-      ? "高度可信：配置与日志均指向 bit-perfect 直通。"
+      ? "高度可信：配置与日志均指向 bit-perfect 码率直通（非设备独占）。"
       : (score >= 60
           ? "基本可信：仍有项目待确认，请按下方步骤人工复核。"
           : "尚不能证明 bit-perfect：请先修正未通过项。");
@@ -220,6 +230,8 @@ AudioDiagnostic buildAudioDiagnostic({
     ..writeln("当前曲目：${audio.summary}")
     ..writeln("核心日志锁定采样率：${rates.isEmpty ? '-' : '${rates.join(' / ')} Hz'}")
     ..writeln("重采样证据：${evidence.isEmpty ? '无' : '${evidence.length} 处'}")
+    ..writeln("")
+    ..writeln("能力边界：$lmsExclusiveBoundary")
     ..writeln("")
     ..writeln("检查项：");
   for (final c in checks) {

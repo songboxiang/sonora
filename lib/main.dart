@@ -987,6 +987,25 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       ),
       const Divider(),
       const Text("输出设备", style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 4),
+      _statusRow("独占输出", lmsOutputModeLabel(_coreParams)),
+      const Text(
+        lmsExclusiveBoundary,
+        style: TextStyle(fontSize: 11, color: SonoraColors.text3, height: 1.5),
+      ),
+      const SizedBox(height: 4),
+      Builder(
+        builder: (ctx) => OutlinedButton.icon(
+          onPressed: () {
+            _runAudioDiagnostic();
+            Navigator.of(ctx).push(
+              MaterialPageRoute<void>(builder: (_) => _audioDiagnosticScreen()),
+            );
+          },
+          icon: const Icon(Icons.graphic_eq_outlined, size: 16),
+          label: const Text("验证输出链路"),
+        ),
+      ),
       Wrap(
         spacing: 8,
         children: <Widget>[
@@ -1070,11 +1089,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _helpText("latencyMs"),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text("允许 macOS 重采样（-a 第二段）"),
-        value: _coreParams.allowResample,
+        title: const Text("独占输出（LMS · 码率直通）"),
+        subtitle: const Text("开启 = 禁止 macOS 重采样（-a 第二段 0）；关闭 = 允许重采样（1）。"),
+        value: !_coreParams.allowResample,
         onChanged: (v) => setState(
           () => _coreParams = _coreParams.copyWith(
-            allowResample: v,
+            allowResample: !v,
             profile: "custom",
           ),
         ),
@@ -3030,9 +3050,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Widget _qualityCard() {
     final isLms = _source != "navidrome";
     final modeText = isLms
-        ? (_coreParams.allowResample
-              ? "允许 macOS 重采样（-a ${_coreParams.latencyMs}:1）"
-              : "完美码率直通（-a ${_coreParams.latencyMs}:0）")
+        ? lmsOutputModeLabel(_coreParams)
         : "客户端流解码（不经 squeezelite）";
     final audio = _audioInfo;
     final device = isLms
@@ -5253,8 +5271,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   const SizedBox(height: 6),
                   const Text(
                     "诊断依据：squeezelite 的 -a <延迟>:0 禁止 macOS 重采样，"
-                    "-o 指定 USB DAC 绕过系统混音，并比对核心日志里锁定的采样率与曲目原始采样率。",
+                    "-o 指定 USB DAC，并比对核心日志里锁定的采样率与曲目原始采样率。",
                     style: TextStyle(fontSize: 12, color: SonoraColors.text2, height: 1.6),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    lmsExclusiveBoundary,
+                    style: TextStyle(fontSize: 11, color: SonoraColors.text3, height: 1.5),
                   ),
                   const SizedBox(height: 12),
                   Row(

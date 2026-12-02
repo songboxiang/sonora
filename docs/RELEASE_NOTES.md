@@ -1,3 +1,8 @@
+## 2.15.8+54 (2026-12-02)
+- P0 独占输出落地：服务器设置里把原「允许 macOS 重采样」开关改为正向的「独占输出（LMS · 码率直通）」（开启 = allowResample=false = -a <延迟>:0），顶部显示当前模式与能力边界说明，并加「验证输出链路」一键跳转诊断。
+- 诊断增强：新增「独占输出（码率直通 -a）」检查项，报告直接告知当前是否禁止重采样、曲目采样率与核心错定值、有无 resample/SRC 证据；如实标注这只是格式直通，不会像 Audirvana 那样屏蔽其他应用发声。
+- 新增纯函数与 UI 回归测试，确认开关映射、边界文案与诊断项一致。
+
 ## 2.15.7+53 (2026-12-02)
 - 发版更新闭环：升级页「重新检查版本」现在显示检查状态与时间戳，并自动按 GitHub Release tag 构造 zip/SHA256SUMS 地址（不再手填）；新增 `tool/publish_release.sh` 一键打 tag、建 Release、上传资产并本地归档，支持 `--dry-run`。已补发 v2.15.6 Release。
 - 代码拆分：把 `_SonoraHomeState` 中四组内聚方法（升级/服务器/缓存/播放控制，共约 1680 行）拆到 `home_upgrade.dart`、`home_server.dart`、`home_cache.dart`、`home_transport.dart` 四个 part 文件，main.dart 从 7785 行降到 6138 行；调用点与行为完全不变，新增结构守卫测试。
