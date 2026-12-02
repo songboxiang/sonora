@@ -472,17 +472,21 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
     if (!mounted) return;
     setState(() {});
     final state = _navMirrorState;
+    final error = _navSyncError;
+    final ok = state != null && error == null;
     _log(
-      state == null
-          ? "元数据同步失败（服务器不可达或曲库为空）"
-          : "元数据同步完成：${state.albumCount} 张专辑",
+      ok
+          ? "元数据同步完成：${state.albumCount} 张专辑"
+          : "元数据同步失败：${error ?? "服务器不可达或曲库为空"}",
     );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          state == null
-              ? "同步失败，请检查服务器连接"
-              : "同步完成 · ${state.albumCount} 张专辑",
+          error != null
+              ? "同步失败：$error"
+              : state == null
+                  ? "同步失败，请检查服务器连接"
+                  : "同步完成 · ${state.albumCount} 张专辑",
         ),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,

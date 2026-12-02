@@ -5,7 +5,7 @@ const Map<String, String> enStrings = <String, String>{
   "缓存": "Cache",
   "关于": "About",
   "帮助": "Help",
-  "通用": "General",
+  "语言": "Language",
   "日志": "Logs",
   "关于 · 检查更新": "About · Check for Updates",
   "界面语言": "Interface Language",

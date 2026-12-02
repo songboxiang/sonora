@@ -29,6 +29,11 @@ void main() {
         "albumId": albumId,
       };
 
+  test("production mirror path lives in app-owned Application Support", () {
+    expect(libraryDb.path, contains("Application Support/Sonora"));
+    expect(libraryDb.path, isNot(contains("/Caches/")));
+  });
+
   test("replaceServer stores entities, sync token and counts", () async {
     await db.replaceServer(
       "nav-1",

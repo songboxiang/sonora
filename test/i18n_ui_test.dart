@@ -39,24 +39,24 @@ void main() {
 
     await tester.tap(find.byTooltip("设置"));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("通用"));
+    await tester.tap(find.text("语言"));
     await tester.pumpAndSettle();
     expect(find.text("界面语言"), findsWidgets);
 
     appLocaleNotifier.value = AppLocale.en;
     await tester.pumpAndSettle();
     expect(find.text("Interface Language"), findsWidgets);
-    expect(find.text("General"), findsWidgets);
+    expect(find.text("Language"), findsWidgets);
 
     appLocaleNotifier.value = AppLocale.ja;
     await tester.pumpAndSettle();
     expect(find.text("表示言語"), findsWidgets);
-    expect(find.text("一般"), findsWidgets);
+    expect(find.text("言語"), findsWidgets);
 
     appLocaleNotifier.value = AppLocale.ko;
     await tester.pumpAndSettle();
     expect(find.text("인터페이스 언어"), findsWidgets);
-    expect(find.text("일반"), findsWidgets);
+    expect(find.text("언어"), findsWidgets);
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
   });

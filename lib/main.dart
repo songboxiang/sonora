@@ -185,6 +185,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   String _navResolvedServerId = "";
   ServerInfo? _navLastProbe;
   LibrarySyncState? _navMirrorState;
+  String? _navSyncError;
 
   /// Positive offset delays the displayed lyrics (lyrics run ahead of audio).
   int _lyricOffsetMs = 0;
@@ -2854,6 +2855,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   }
 
   Future<void> _loadAlbums({bool force = false, bool quiet = false}) async {
+    if (force) _navSyncError = null;
     if (_activeLibrary == "navidrome") await _ensureNavHost();
     final target = _navidromeTarget();
     if (target == null) {
@@ -2863,6 +2865,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           _navStatusText = "未连接 · 凭证不完整";
         });
       }
+      if (force) _navSyncError = "服务器凭证不完整";
       return;
     }
     final sid = _settings.activeServerId;
@@ -3012,6 +3015,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             ? "已连接 · ${info.version.isEmpty ? "未知版本" : info.version} · ${albums.length} 张专辑"
             : "未连接 · ${info.statusText}";
       });
+      if (force) {
+        _navSyncError = !info.reachable
+            ? "服务器不可达：${info.statusText}"
+            : albums.isEmpty
+                ? "服务器曲库为空"
+                : null;
+      }
       if (info.reachable && albums.isNotEmpty) {
         if (sonoraLibraryMirrorEnabled) {
           try {
@@ -3023,8 +3033,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               scanToken: scan.token,
             );
             _navMirrorState = await libraryDb.syncState(sid);
+            if (force) _navSyncError = null;
           } catch (e) {
-            _log("写入本地镜像失败 ${e.toString().split("\n").first}");
+            final detail = e.toString().split("\n").first;
+            _log("写入本地镜像失败 $detail");
+            if (force) _navSyncError = "本地数据库写入失败：$detail";
           }
         }
         metadataCache.write(
@@ -3046,7 +3059,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _log("$_currentServerName 专辑 ${albums.length} 张");
       unawaited(_loadArtistImages());
     } catch (e) {
-      _log("曲库加载失败 ${e.toString().split("\n").first}");
+      final detail = e.toString().split("\n").first;
+      _log("曲库加载失败 $detail");
+      if (force) _navSyncError = "曲库加载失败：$detail";
       if (mounted) {
         setState(() {
           _navConnected = false;
@@ -5124,8 +5139,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               Tab(text: tr("服务器")),
               Tab(text: tr("缓存")),
               Tab(text: tr("关于")),
+              Tab(text: tr("语言")),
               Tab(text: tr("帮助")),
-              Tab(text: tr("通用")),
             ],
           ),
           actions: <Widget>[
@@ -5164,14 +5179,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: _helpWidgets(),
+                children: _generalWidgets(),
               ),
             ),
             SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: _generalWidgets(),
+                children: _helpWidgets(),
               ),
             ),
           ],
@@ -5736,8 +5751,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   "server": 0,
                   "cache": 1,
                   "about": 2,
-                  "help": 3,
-                  "general": 4,
+                  "general": 3,
+                  "help": 4,
                 };
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -5778,22 +5793,22 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   ),
                 ),
                 PopupMenuItem<String>(
+                  value: "general",
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.language, size: 17),
+                      SizedBox(width: 10),
+                      Text(tr("语言")),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
                   value: "help",
                   child: Row(
                     children: <Widget>[
                       Icon(Icons.help_outline, size: 17),
                       SizedBox(width: 10),
                       Text(tr("帮助")),
-                    ],
-                  ),
-                ),
-                PopupMenuItem<String>(
-                  value: "general",
-                  child: Row(
-                    children: <Widget>[
-                      Icon(Icons.language, size: 17),
-                      SizedBox(width: 10),
-                      Text(tr("通用")),
                     ],
                   ),
                 ),
