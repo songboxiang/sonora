@@ -482,6 +482,7 @@ class AppSettings {
     List<LmsServer>? lmsServers,
     this.activeLmsId = "lms-default",
     this.coreParams = const CoreParams(),
+    this.localeCode = "zh",
   }) : favorites = favorites ?? const <dynamic>[],
        lyricServers = lyricServers ?? const <LyricServer>[],
        servers =
@@ -544,6 +545,7 @@ class AppSettings {
   List<LmsServer> lmsServers;
   String activeLmsId;
   CoreParams coreParams;
+  String localeCode;
 
   /// 当前选中的 LMS 服务器。
   LmsServer? get activeLms {
@@ -644,6 +646,7 @@ class AppSettings {
       "lmsServers": mirrored.map((s) => s.toJson()).toList(),
       "activeLmsId": activeLmsId,
       "coreParams": coreParams.toJson(),
+      "localeCode": localeCode,
     };
   }
 
@@ -745,6 +748,7 @@ class AppSettings {
       coreParams: m["coreParams"] is Map<String, dynamic>
           ? CoreParams.fromJson(m["coreParams"] as Map<String, dynamic>)
           : const CoreParams(),
+      localeCode: (m["localeCode"] ?? "zh").toString(),
     );
   }
 }

@@ -1,0 +1,68 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:sonora/core/l10n.dart";
+import "package:sonora/core/settings.dart";
+import "package:sonora/l10n/en.dart";
+import "package:sonora/l10n/ja.dart";
+import "package:sonora/l10n/ko.dart";
+
+void main() {
+  tearDown(() {
+    appLocaleNotifier.value = AppLocale.zh;
+  });
+
+  test("locale codes round-trip through settings", () {
+    for (final locale in AppLocale.values) {
+      expect(AppLocaleX.fromCode(locale.code), locale);
+    }
+    expect(AppLocaleX.fromCode("fr"), AppLocale.zh);
+    final settings = AppSettings();
+    expect(settings.localeCode, "zh");
+    settings.localeCode = "ja";
+    final restored = AppSettings.fromJson(settings.toJson());
+    expect(restored.localeCode, "ja");
+  });
+
+  test("Chinese source text is used as the fallback key", () {
+    appLocaleNotifier.value = AppLocale.zh;
+    expect(tr("设置"), "设置");
+    expect(tr("尚未收录的文案"), "尚未收录的文案");
+  });
+
+  test("all four locales translate core navigation", () {
+    final expected = <AppLocale, String>{
+      AppLocale.zh: "设置",
+      AppLocale.en: "Settings",
+      AppLocale.ja: "設定",
+      AppLocale.ko: "설정",
+    };
+    for (final entry in expected.entries) {
+      appLocaleNotifier.value = entry.key;
+      expect(tr("设置"), entry.value);
+    }
+  });
+
+  test("placeholders are filled from positional args", () {
+    appLocaleNotifier.value = AppLocale.zh;
+    expect(tr("{0} 首 · {1} 张", [12, 3]), "12 首 · 3 张");
+  });
+
+  test("translation tables share the same key set", () {
+    // Every key present in one language should exist in the other two, so
+    // switching locale never drops back to Chinese mid-screen.
+    final en = enStrings.keys.toSet();
+    final ja = jaStrings.keys.toSet();
+    final ko = koStrings.keys.toSet();
+    expect(en.difference(ja), isEmpty);
+    expect(en.difference(ko), isEmpty);
+    expect(ja.difference(ko), isEmpty);
+  });
+
+  test("professional terms are not translated", () {
+    for (final locale in AppLocale.values.where((l) => l != AppLocale.zh)) {
+      appLocaleNotifier.value = locale;
+      expect(tr("界面语言说明"), contains("squeezelite"));
+      expect(tr("界面语言说明"), contains("bit-perfect"));
+      expect(tr("界面语言说明"), contains("DoP"));
+    }
+  });
+}

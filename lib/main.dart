@@ -4,6 +4,7 @@ import "dart:io";
 import "package:flutter/material.dart";
 import "package:just_audio/just_audio.dart";
 import "package:flutter/services.dart";
+import "package:flutter_localizations/flutter_localizations.dart";
 
 import "core/models.dart";
 import "core/services.dart";
@@ -18,6 +19,7 @@ import "core/pinyin.dart";
 import "core/metadata_cache.dart";
 import "core/library_db.dart";
 import "core/library_sync.dart";
+import "core/l10n.dart";
 import "core/lyric_cache.dart";
 import "core/scraper.dart";
 import "lms/protocol.dart";
@@ -118,10 +120,22 @@ class SonoraApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: "Sonora v2",
-      theme: sonoraTheme(),
-      home: const SonoraHome(),
+    return ValueListenableBuilder<AppLocale>(
+      valueListenable: appLocaleNotifier,
+      builder: (context, locale, _) => MaterialApp(
+        title: "Sonora v2",
+        locale: Locale(locale.code),
+        supportedLocales: AppLocale.values
+            .map((l) => Locale(l.code))
+            .toList(growable: false),
+        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: sonoraTheme(),
+        home: const SonoraHome(),
+      ),
     );
   }
 }
@@ -334,6 +348,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _settings = _settingsStore.load();
+    appLocaleNotifier.value = AppLocaleX.fromCode(_settings.localeCode);
+    appLocaleNotifier.addListener(_onLocaleChanged);
     _audioCache = NavidromeCache(
       maxBytes: _settings.cacheMaxMb * 1024 * 1024,
       ttl: Duration(days: _settings.cacheTtlDays),
@@ -434,9 +450,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
   }
 
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    appLocaleNotifier.removeListener(_onLocaleChanged);
     _settingsRevision.dispose();
     _focusMode.dispose();
     _playerRevision.dispose();
@@ -5088,27 +5109,28 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _settingsScreenBody({int initialTab = 0}) {
     return DefaultTabController(
-      length: 4,
-      initialIndex: initialTab < 0 ? 0 : (initialTab > 3 ? 3 : initialTab),
+      length: 5,
+      initialIndex: initialTab < 0 ? 0 : (initialTab > 4 ? 4 : initialTab),
       child: Scaffold(
         key: _settingsScaffoldKey,
         appBar: AppBar(
           leadingWidth: 92,
           leading: sonoraBackLeading(),
           titleSpacing: 0,
-          title: Text("设置", style: SonoraType.displayOf(17)),
-          bottom: const TabBar(
+          title: Text(tr("设置"), style: SonoraType.displayOf(17)),
+          bottom: TabBar(
             tabs: <Widget>[
-              Tab(text: "服务器"),
-              Tab(text: "缓存"),
-              Tab(text: "关于"),
-              Tab(text: "帮助"),
+              Tab(text: tr("服务器")),
+              Tab(text: tr("缓存")),
+              Tab(text: tr("关于")),
+              Tab(text: tr("帮助")),
+              Tab(text: tr("通用")),
             ],
           ),
           actions: <Widget>[
             IconButton(
               icon: const Icon(Icons.article_outlined),
-              tooltip: "日志",
+              tooltip: tr("日志"),
               onPressed: () => _settingsScaffoldKey.currentState?.openEndDrawer(),
             ),
           ],
@@ -5142,6 +5164,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: _helpWidgets(),
+              ),
+            ),
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _generalWidgets(),
               ),
             ),
           ],
@@ -5707,6 +5736,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   "cache": 1,
                   "about": 2,
                   "help": 3,
+                  "general": 4,
                 };
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -5715,14 +5745,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   ),
                 );
               },
-              itemBuilder: (context) => const <PopupMenuEntry<String>>[
+              itemBuilder: (context) => <PopupMenuEntry<String>>[
                 PopupMenuItem<String>(
                   value: "server",
                   child: Row(
                     children: <Widget>[
                       Icon(Icons.dns_outlined, size: 17),
                       SizedBox(width: 10),
-                      Text("服务器"),
+                      Text(tr("服务器")),
                     ],
                   ),
                 ),
@@ -5732,7 +5762,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     children: <Widget>[
                       Icon(Icons.storage_outlined, size: 17),
                       SizedBox(width: 10),
-                      Text("缓存"),
+                      Text(tr("缓存")),
                     ],
                   ),
                 ),
@@ -5742,7 +5772,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     children: <Widget>[
                       Icon(Icons.info_outline, size: 17),
                       SizedBox(width: 10),
-                      Text("关于 · 检查更新"),
+                      Text(tr("关于 · 检查更新")),
                     ],
                   ),
                 ),
@@ -5752,7 +5782,17 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                     children: <Widget>[
                       Icon(Icons.help_outline, size: 17),
                       SizedBox(width: 10),
-                      Text("帮助"),
+                      Text(tr("帮助")),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: "general",
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.language, size: 17),
+                      SizedBox(width: 10),
+                      Text(tr("通用")),
                     ],
                   ),
                 ),
