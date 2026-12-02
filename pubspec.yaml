@@ -39,6 +39,7 @@ dependencies:
   flutter_soloud: ^5.4.3
   http: ^1.6.0
   lpinyin: ^2.0.3
+  sqflite_common_ffi: ^2.4.7
 
 dev_dependencies:
   flutter_test:

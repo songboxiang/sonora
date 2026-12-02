@@ -251,6 +251,65 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
               ),
               const SizedBox(height: 8),
               _lyricCacheSection(textStyle),
+              const Divider(height: 26),
+              Text("曲库元数据镜像", style: SonoraType.displayOf(17)),
+              const SizedBox(height: 6),
+              const Text(
+                "按服务器保存专辑实体快照。服务器扫描未变化时直接本地命中，"
+                "有变化时自动对账更新；音频与歌词仍按各自缓存策略管理。",
+                style: TextStyle(fontSize: 11, color: SonoraColors.text3),
+              ),
+              const SizedBox(height: 8),
+              FutureBuilder<LibraryDbStats>(
+                future: libraryDb.stats(),
+                builder: (context, snap) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    _statusRow(
+                      "本地专辑 / 曲目",
+                      snap.hasData
+                          ? "${snap.data!.albums} / ${snap.data!.songs} 条"
+                          : "统计中…",
+                    ),
+                    _statusRow(
+                      "数据库占用",
+                      snap.hasData
+                          ? "${(snap.data!.bytes / 1024).toStringAsFixed(1)} KiB"
+                          : "统计中…",
+                    ),
+                  ],
+                ),
+              ),
+              FutureBuilder<LibrarySyncState?>(
+                future: libraryDb.syncState(_settings.activeServerId),
+                builder: (context, snap) => _statusRow(
+                  "上次同步",
+                  snap.hasData ? librarySyncLabel(snap.data) : "统计中…",
+                ),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                onPressed: () => unawaited(_syncLibraryMirror()),
+                icon: const Icon(Icons.sync, size: 16),
+                label: const Text("立即同步元数据"),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        unawaited(_clearLibraryMirror(onlyActive: true)),
+                    icon: const Icon(Icons.delete_outline, size: 16),
+                    label: const Text("清理当前服务器"),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(_clearLibraryMirror()),
+                    icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                    label: const Text("清理全部镜像"),
+                  ),
+                ],
+              ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: () => unawaited(_clearCacheNow()),
@@ -345,6 +404,58 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
     await _audioCache.expire(keepPath: _audio?.localPath);
     await _audioCache.trim(keepPath: _audio?.localPath);
     if (mounted) setState(() {});
+  }
+
+  Future<void> _syncLibraryMirror() async {
+    if (!sonoraLibraryMirrorEnabled) return;
+    await _ensureNavHost();
+    if (_navidromeTarget() == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("请先配置并连接 Navidrome 服务器"),
+          duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    await _loadAlbums(force: true, quiet: true);
+    if (!mounted) return;
+    setState(() {});
+    final state = _navMirrorState;
+    _log(
+      state == null
+          ? "元数据同步失败（服务器不可达或曲库为空）"
+          : "元数据同步完成：${state.albumCount} 张专辑",
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          state == null
+              ? "同步失败，请检查服务器连接"
+              : "同步完成 · ${state.albumCount} 张专辑",
+        ),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _clearLibraryMirror({bool onlyActive = false}) async {
+    final removed = await libraryDb.clearMetadata(
+      serverId: onlyActive ? _settings.activeServerId : null,
+    );
+    if (!mounted) return;
+    setState(() {});
+    _log("已清理 $removed 条曲库元数据镜像");
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("已清理 $removed 条曲库元数据镜像"),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _clearCacheNow() async {

@@ -16,6 +16,8 @@ import "core/lyrics.dart";
 import "lyrics/online.dart";
 import "core/pinyin.dart";
 import "core/metadata_cache.dart";
+import "core/library_db.dart";
+import "core/library_sync.dart";
 import "core/lyric_cache.dart";
 import "core/scraper.dart";
 import "lms/protocol.dart";
@@ -43,6 +45,9 @@ bool sonoraSkipCoverEnrichment = false;
 
 /// Headless verification must not persist its temporary library/player state.
 bool sonoraHeadless = false;
+
+/// Disable entity mirroring in widget tests to keep them hermetic.
+bool sonoraLibraryMirrorEnabled = true;
 
 /// A persisted red-heart entry. Song JSON is stored explicitly (AudioInfo is
 /// deliberately dropped) so favorites can be replayed after a restart.
@@ -167,6 +172,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   String _navResolvedHost = "";
   String _navResolvedServerId = "";
   ServerInfo? _navLastProbe;
+  LibrarySyncState? _navMirrorState;
 
   /// Positive offset delays the displayed lyrics (lyrics run ahead of audio).
   int _lyricOffsetMs = 0;
@@ -2844,45 +2850,109 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final albumKey = "nav:$sid:albums";
     final artistKey = "nav:$sid:artists";
     final genreKey = "nav:$sid:genres";
-    final cachedAlbums = metadataCache.read<List<dynamic>>(albumKey);
-    final cachedArtists = metadataCache.read<List<dynamic>>(artistKey);
-    final cachedGenres = metadataCache.read<List<dynamic>>(genreKey);
 
-    void applyCache() {
-      if (cachedAlbums == null || !mounted) return;
-      setState(() {
-        _albums = cachedAlbums
-            .whereType<Map<String, dynamic>>()
-            .map(AlbumInfo.fromJson)
-            .toList();
-        if (cachedArtists != null) {
-          _artistIndex = cachedArtists
-              .whereType<Map<String, dynamic>>()
-              .map(ArtistInfo.fromJson)
-              .toList();
+    // Entity mirror is the primary browse source: instant and offline-safe.
+    var mirrorHit = false;
+    LibrarySyncState? mirrorState;
+    if (sonoraLibraryMirrorEnabled) {
+      try {
+        final localAlbums = await libraryDb.readAlbums(sid);
+        if (localAlbums.isNotEmpty) {
+          final localArtists = await libraryDb.readArtists(sid);
+          final localGenres = await libraryDb.readGenres(sid);
+          mirrorState = await libraryDb.syncState(sid);
+          _navMirrorState = mirrorState;
+          if (mounted) {
+            setState(() {
+              _albums = localAlbums
+                  .whereType<Map<String, dynamic>>()
+                  .map(AlbumInfo.fromJson)
+                  .toList();
+              if (localArtists.isNotEmpty) {
+                _artistIndex = localArtists
+                    .whereType<Map<String, dynamic>>()
+                    .map(ArtistInfo.fromJson)
+                    .toList();
+              }
+              if (localGenres.isNotEmpty) {
+                _genreIndex = localGenres
+                    .whereType<Map<String, dynamic>>()
+                    .map(GenreInfo.fromJson)
+                    .toList();
+              }
+              _libraryGrouping = LibraryGrouping.all;
+              _groupArtist = null;
+              _groupGenre = null;
+              _groupYear = null;
+              _letterFilter = "";
+              _songs = const <SongInfo>[];
+              _navConnected = true;
+              _navStatusText = librarySyncLabel(mirrorState);
+            });
+          }
+          mirrorHit = true;
         }
-        if (cachedGenres != null) {
-          _genreIndex = cachedGenres
-              .whereType<Map<String, dynamic>>()
-              .map(GenreInfo.fromJson)
-              .toList();
-        }
-        _libraryGrouping = LibraryGrouping.all;
-        _groupArtist = null;
-        _groupGenre = null;
-        _groupYear = null;
-        _letterFilter = "";
-        _songs = const <SongInfo>[];
-        _navConnected = true;
-        _navStatusText = "已缓存 · ${_albums.length} 张专辑";
-      });
+      } catch (e) {
+        _log("本地镜像读取失败 ${e.toString().split("\n").first}");
+      }
     }
 
-    if (!force && cachedAlbums != null && metadataCache.isFresh(albumKey)) {
+    // Legacy JSON cache remains a fallback for mirrors not yet populated.
+    if (!mirrorHit) {
+      final cachedAlbums = metadataCache.read<List<dynamic>>(albumKey);
+      final cachedArtists = metadataCache.read<List<dynamic>>(artistKey);
+      final cachedGenres = metadataCache.read<List<dynamic>>(genreKey);
+      void applyCache() {
+        if (cachedAlbums == null || !mounted) return;
+        setState(() {
+          _albums = cachedAlbums
+              .whereType<Map<String, dynamic>>()
+              .map(AlbumInfo.fromJson)
+              .toList();
+          if (cachedArtists != null) {
+            _artistIndex = cachedArtists
+                .whereType<Map<String, dynamic>>()
+                .map(ArtistInfo.fromJson)
+                .toList();
+          }
+          if (cachedGenres != null) {
+            _genreIndex = cachedGenres
+                .whereType<Map<String, dynamic>>()
+                .map(GenreInfo.fromJson)
+                .toList();
+          }
+          _libraryGrouping = LibraryGrouping.all;
+          _groupArtist = null;
+          _groupGenre = null;
+          _groupYear = null;
+          _letterFilter = "";
+          _songs = const <SongInfo>[];
+          _navConnected = true;
+          _navStatusText = "已缓存 · ${_albums.length} 张专辑";
+        });
+      }
+
+      if (!force && cachedAlbums != null && metadataCache.isFresh(albumKey)) {
+        applyCache();
+        return;
+      }
       applyCache();
-      return;
     }
-    applyCache();
+
+    // Unchanged scan token means the local mirror is authoritative: no fetch.
+    if (!force && sonoraLibraryMirrorEnabled && mirrorState != null) {
+      final scan = await fetchNavidromeScanStatus(
+        target,
+        onError: (m) => _log("OpenSubsonic $m"),
+      );
+      if (!shouldSyncLibrary(mirrorState, scan)) {
+        if (mounted) {
+          setState(() => _navStatusText = librarySyncLabel(mirrorState));
+        }
+        return;
+      }
+    }
+
     if (!quiet && mounted) setState(() => _busy = true);
     try {
       final info = _navLastProbe ??
@@ -2901,10 +2971,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         fetchNavidromeAlbums(target, onError: (m) => _log("曲库 $m")),
         fetchNavidromeArtists(target, onError: (m) => _log("艺术家索引 $m")),
         fetchNavidromeGenres(target, onError: (m) => _log("流派索引 $m")),
+        fetchNavidromeScanStatus(target, onError: (m) => _log("扫描状态 $m")),
       ]);
       final albums = results[0] as List<AlbumInfo>;
       final artists = results[1] as List<ArtistInfo>;
       final genres = results[2] as List<GenreInfo>;
+      final scan = results[3] as NavidromeScanStatus;
       if (!mounted) return;
       setState(() {
         _albums = albums;
@@ -2922,6 +2994,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             : "未连接 · ${info.statusText}";
       });
       if (info.reachable && albums.isNotEmpty) {
+        if (sonoraLibraryMirrorEnabled) {
+          try {
+            await libraryDb.replaceServer(
+              sid,
+              albums: albums.map((a) => a.toJson()).toList(),
+              artists: artists.map((a) => a.toJson()).toList(),
+              genres: genres.map((g) => g.toJson()).toList(),
+              scanToken: scan.token,
+            );
+            _navMirrorState = await libraryDb.syncState(sid);
+          } catch (e) {
+            _log("写入本地镜像失败 ${e.toString().split("\n").first}");
+          }
+        }
         metadataCache.write(
           albumKey,
           albums.map((a) => a.toJson()).toList(),
@@ -2934,6 +3020,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           genreKey,
           genres.map((g) => g.toJson()).toList(),
         );
+      }
+      if (mounted && sonoraLibraryMirrorEnabled && _navMirrorState != null) {
+        setState(() => _navStatusText = librarySyncLabel(_navMirrorState));
       }
       _log("$_currentServerName 专辑 ${albums.length} 张");
       unawaited(_loadArtistImages());

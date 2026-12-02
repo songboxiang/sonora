@@ -344,3 +344,42 @@ List<PlaylistEntry> parsePlaylistTracks(
     return PlaylistEntry(song: song, entryId: _str(m["id"]), index: e.key);
   }).toList();
 }
+
+
+/// Change token returned by Subsonic `getScanStatus`. Navidrome bumps
+/// `lastScan` whenever a library scan completes, so an identical token means
+/// the local entity mirror is still authoritative and no refresh is needed.
+class NavidromeScanStatus {
+  const NavidromeScanStatus({
+    required this.token,
+    required this.count,
+    required this.scanning,
+    required this.reachable,
+  });
+
+  final String token;
+  final int count;
+  final bool scanning;
+  final bool reachable;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    "token": token,
+    "count": count,
+    "scanning": scanning,
+    "reachable": reachable,
+  };
+}
+
+NavidromeScanStatus parseScanStatus(Map<String, dynamic> root) {
+  final r = response(root);
+  final ok = _str(r["status"]) == "ok";
+  final scan = _asMap(r["scanStatus"]) ?? <String, dynamic>{};
+  final last = _str(scan["lastScan"]);
+  final rawScanning = scan["scanning"];
+  return NavidromeScanStatus(
+    token: last,
+    count: _int(scan["count"]),
+    scanning: rawScanning == true || rawScanning.toString() == "true",
+    reachable: ok,
+  );
+}

@@ -396,6 +396,28 @@ Future<ServerInfo> probeNavidrome(
   }
 }
 
+/// Scan-status change token for the local entity mirror. An unchanged token
+/// lets the UI reuse local rows without touching the network.
+Future<NavidromeScanStatus> fetchNavidromeScanStatus(
+  NavidromeTarget target, {
+  void Function(String)? onError,
+}) async {
+  try {
+    final q = Uri(queryParameters: target.query()).query;
+    return parseScanStatus(
+      parseJson(await getText("${target.baseUrl}/getScanStatus?$q")),
+    );
+  } catch (e) {
+    onError?.call("扫描状态 ${e.toString().split("\n").first}");
+    return const NavidromeScanStatus(
+      token: "",
+      count: 0,
+      scanning: false,
+      reachable: false,
+    );
+  }
+}
+
 Future<List<AlbumInfo>> fetchNavidromeAlbums(
   NavidromeTarget target, {
   int size = 500,
