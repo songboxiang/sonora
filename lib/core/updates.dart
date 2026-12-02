@@ -63,19 +63,71 @@ class VerifyResult {
 String? parseReleaseVersion(String xml) {
   final entryRe = RegExp(r"<entry>.*?</entry>", dotAll: true);
   for (final m in entryRe.allMatches(xml)) {
+    final entry = m.group(0) ?? "";
     final title = RegExp(
       r"<title>([^<]+)</title>",
-    ).firstMatch(m.group(0) ?? "")?.group(1);
-    if (title != null && RegExp(r"^v?\d+\.\d+").hasMatch(title.trim())) {
-      return title.trim();
+    ).firstMatch(entry)?.group(1);
+    if (title != null) {
+      final v = extractVersion(title);
+      if (v != null) return v;
+    }
+    final tag = parseReleaseTag(entry);
+    if (tag != null) {
+      final v = extractVersion(tag);
+      if (v != null) return v;
     }
   }
-  // Fallback: any version-looking <title> outside entries (older feeds).
-  for (final m in RegExp(r"<title>([^<]+)</title>").allMatches(xml)) {
-    final t = (m.group(1) ?? "").trim();
-    if (RegExp(r"^v?\d+\.\d+").hasMatch(t)) return t;
+  return extractVersion(xml);
+}
+
+/// Pulls the first `v?x.y[.z]` token out of arbitrary text.
+String? extractVersion(String text) {
+  final m = RegExp(r"v?(\d+\.\d+(?:\.\d+)?)").firstMatch(text);
+  return m?.group(0);
+}
+
+/// Extracts the release tag (e.g. `v2.15.6`) from the newest Atom entry.
+String? parseReleaseTag(String xml) {
+  final entry = RegExp(
+    r"<entry>.*?</entry>",
+    dotAll: true,
+  ).firstMatch(xml)?.group(0);
+  if (entry == null) return null;
+  final href = RegExp(
+    r'href="https://github\.com/[^"]+/releases/tag/([^"]+)"',
+  ).firstMatch(entry)?.group(1);
+  if (href != null && href.isNotEmpty) return href;
+  final id = RegExp(r"<id>[^<]*/([^<]+)</id>").firstMatch(entry)?.group(1);
+  return (id == null || id.isEmpty) ? null : id;
+}
+
+/// Canonical GitHub release asset URLs, matching tool/package.sh filenames.
+({String zip, String sums}) appUrlsForTag(String tag) {
+  final clean = tag.trim().replaceFirst(RegExp(r"^v"), "");
+  final base = "https://github.com/songboxiang/sonora/releases/download/$tag";
+  return (zip: "$base/Sonora-$clean.zip", sums: "$base/SHA256SUMS");
+}
+
+/// Compares versions numerically, ignoring a leading `v` and `+build`.
+/// Returns -1 when [a] < [b], 0 when equal, 1 when [a] > [b].
+int compareUpdateVersions(String a, String b) {
+  List<int> parts(String raw) => raw
+      .trim()
+      .replaceFirst(RegExp(r"^v"), "")
+      .split("+")
+      .first
+      .split(RegExp(r"\."))
+      .map((s) => int.tryParse(s.trim()) ?? 0)
+      .toList();
+  final pa = parts(a);
+  final pb = parts(b);
+  final n = pa.length > pb.length ? pa.length : pb.length;
+  for (var i = 0; i < n; i++) {
+    final x = i < pa.length ? pa[i] : 0;
+    final y = i < pb.length ? pb[i] : 0;
+    if (x != y) return x < y ? -1 : 1;
   }
-  return null;
+  return 0;
 }
 
 /// Release note lines from the newest atom entry (falls back to all entries).

@@ -1,3 +1,9 @@
+## 2.15.7+53 (2026-12-02)
+- 发版更新闭环：升级页「重新检查版本」现在显示检查状态与时间戳，并自动按 GitHub Release tag 构造 zip/SHA256SUMS 地址（不再手填）；新增 `tool/publish_release.sh` 一键打 tag、建 Release、上传资产并本地归档，支持 `--dry-run`。已补发 v2.15.6 Release。
+- 代码拆分：把 `_SonoraHomeState` 中四组内聚方法（升级/服务器/缓存/播放控制，共约 1680 行）拆到 `home_upgrade.dart`、`home_server.dart`、`home_cache.dart`、`home_transport.dart` 四个 part 文件，main.dart 从 7785 行降到 6138 行；调用点与行为完全不变，新增结构守卫测试。
+- 开源/商业隔离：新增 `lib/pro/contracts.dart` 抽象契约与注册表，闭源实现放 `pro/`（gitignore 排除），核心零引用闭源码；依赖协议盘点全部 MIT/BSD，闭源商用无障碍；新增隔离守卫测试。详见 `docs/OPEN_SOURCE_ISOLATION.md`。
+- 独占输出方案：产出 `docs/EXCLUSIVE_OUTPUT_PLAN.md`——LMS/squeezelite 轨已近 bit-perfect，Navidrome/SoLoud 轨受系统混音限制；给出分平台（macOS/Windows/iOS）与分期（P0~P3）落地路径，不改播放核心。
+- 回归：analyze 零问题，212 项测试全部通过。
 ## 2.15.2+48
 
 

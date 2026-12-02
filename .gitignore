@@ -49,3 +49,8 @@ app.*.map.json
 
 # Host-side release archive
 /archive/
+
+
+# Commercial (closed-source) Pro implementations — never committed publicly.
+/pro/
+/lib/pro/impl/
