@@ -4,6 +4,7 @@ import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 
 import "../core/lyrics.dart";
+import "../core/l10n.dart";
 
 import "sonora_theme.dart";
 
@@ -389,7 +390,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         IconButton(
           key: const Key("focus-exit"),
           icon: const Icon(Icons.close, size: 18, color: SonoraColors.text2),
-          tooltip: "退出专注模式",
+          tooltip: tr("退出专注模式"),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints.tightFor(width: 36, height: 36),
           onPressed: () => _setFocus(false),
@@ -791,7 +792,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           _topIcon(
             BigScreenToggle(
               icon: Icons.close_fullscreen,
-              tooltip: "退出大屏",
+              tooltip: tr("退出大屏"),
               active: false,
               onTap: widget.onExit,
             ),

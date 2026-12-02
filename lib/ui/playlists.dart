@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/material.dart";
 
 import "../core/models.dart";
+import "../core/l10n.dart";
 import "sonora_theme.dart";
 
 /// Saved-playlist manager shared by LMS and OpenSubsonic. All server calls are
@@ -114,11 +115,11 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text("取消"),
+            child: Text(tr("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text("确定"),
+            child: Text(tr("确定")),
           ),
         ],
       ),
@@ -160,11 +161,11 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text("取消"),
+            child: Text(tr("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text("删除"),
+            child: Text(tr("删除")),
           ),
         ],
       ),
@@ -202,7 +203,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
         actions: <Widget>[
           IconButton(
             icon: const Icon(Icons.add, size: 18),
-            tooltip: "新建歌单",
+            tooltip: tr("新建歌单"),
             padding: EdgeInsets.zero,
             onPressed: () => unawaited(_create()),
           ),
@@ -266,19 +267,19 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                                   : null,
                               onTap: () => unawaited(_open(p)),
                               trailing: PopupMenuButton<String>(
-                                tooltip: "歌单操作",
+                                tooltip: tr("歌单操作"),
                                 padding: EdgeInsets.zero,
                                 icon: const Icon(Icons.more_vert, size: 16),
                                 color: SonoraColors.surface,
                                 itemBuilder: (_) =>
-                                    const <PopupMenuEntry<String>>[
+                                    <PopupMenuEntry<String>>[
                                   PopupMenuItem<String>(
                                     value: "rename",
-                                    child: Text("重命名"),
+                                    child: Text(tr("重命名")),
                                   ),
                                   PopupMenuItem<String>(
                                     value: "delete",
-                                    child: Text("删除"),
+                                    child: Text(tr("删除")),
                                   ),
                                 ],
                                 onSelected: (value) {
@@ -401,7 +402,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                       ),
                       trailing: IconButton(
                         icon: const Icon(Icons.remove_circle_outline, size: 16),
-                        tooltip: "从歌单移除",
+                        tooltip: tr("从歌单移除"),
                         padding: EdgeInsets.zero,
                         constraints:
                             const BoxConstraints.tightFor(width: 28, height: 28),

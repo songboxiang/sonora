@@ -71,7 +71,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: SonoraColors.surface,
-        title: Text("添加服务器", style: SonoraType.displayOf(17)),
+        title: Text(tr("添加服务器"), style: SonoraType.displayOf(17)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -114,7 +114,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text("取消"),
+            child: Text(tr("取消")),
           ),
         ],
       ),
@@ -352,7 +352,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text("取消"),
+            child: Text(tr("取消")),
           ),
           ValueListenableBuilder<bool>(
             valueListenable: testing,
@@ -377,12 +377,12 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
                       status.value = text;
                       _log("测试 $type 服务器：$text");
                     },
-              child: const Text("测试连接"),
+              child: Text(tr("测试连接")),
             ),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text("保存"),
+            child: Text(tr("保存")),
           ),
         ],
       ),
