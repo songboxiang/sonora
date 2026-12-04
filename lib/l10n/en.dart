@@ -188,4 +188,12 @@ const Map<String, String> enStrings = <String, String>{
   "重置": "Reset",
   "音乐服务器": "Music Server",
   "项目主页": "Project Home",
+  "Navidrome 输出与音质": "Navidrome output & quality",
+  "系统默认输出": "System default output",
+  "扫描": "Scan",
+  "引擎采样率": "Engine sample rate",
+  "频谱可视化": "Spectrum visualizer",
+  "开启后实时分析 FFT，关闭可省电。": "Live FFT analysis when on; turn off to save power.",
+  "按源采样率重建（实验）": "Rebuild at source rate (experimental)",
+  "切歌时按曲目采样率重建引擎；尚未经 DAC 实测，不保证无 SRC。": "Rebuild the engine at each track's rate between songs. Not verified on real DACs; SRC may still occur.",
 };

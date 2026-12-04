@@ -19,6 +19,10 @@ import "core/pinyin.dart";
 import "core/metadata_cache.dart";
 import "core/library_db.dart";
 import "core/library_sync.dart";
+import "package:flutter_soloud/flutter_soloud.dart"
+    show AudioVisualizationData;
+
+import "audio/quality.dart";
 import "core/l10n.dart";
 import "core/lyric_cache.dart";
 import "core/scraper.dart";
@@ -32,6 +36,7 @@ import "navidrome/subsonic.dart";
 import "squeezelite/core_runner.dart";
 import "ui/sonora_theme.dart";
 import "ui/big_screen.dart";
+import "ui/spectrum.dart";
 import "ui/keyboard_shortcuts.dart";
 import "ui/playlists.dart";
 
@@ -301,6 +306,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// Right-hand playback panel: lyrics (default) or track information.
   NavidromeAudio? _audio;
   late final NavidromeCache _audioCache;
+
+  /// FFT bars are delivered by the engine stream into this leaf notifier so
+  /// the spectrum never rebuilds the player tree.
+  final ValueNotifier<List<double>> _spectrumBars =
+      ValueNotifier<List<double>>(const <double>[]);
+  StreamSubscription<AudioVisualizationData>? _visualSub;
+  List<String> _navDevices = const <String>[];
   bool _prefetching = false;
   String _currentCacheKey = "";
   bool _audioSubscribed = false;
@@ -457,6 +469,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     appLocaleNotifier.removeListener(_onLocaleChanged);
+    _visualSub?.cancel();
+    _spectrumBars.dispose();
     _settingsRevision.dispose();
     _focusMode.dispose();
     _playerRevision.dispose();
@@ -2647,6 +2661,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _audio ??= NavidromeAudio(
       onLog: _log,
       cache: _audioCache,
+      preferredDeviceName: _settings.navOutputDevice,
+      engineSampleRate: _settings.navEngineSampleRate,
+      match: _settings.navMatchSourceRate,
       onCacheReady: () {
         if (!mounted) return;
         // The current copy is usable: now it is safe to warm the next tracks.
@@ -2666,6 +2683,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         });
       },
     );
+    _audio!.setVisualization(_settings.navVisualization);
+    _visualSub ??= _audio!.visualizationStream.listen((packet) {
+      final fft = packet.fftData;
+      if (fft == null) return;
+      _spectrumBars.value = spectrumBarsFromFft(fft, 32);
+    });
     if (!mounted) return;
     setState(() {
       _source = "navidrome";
@@ -3223,10 +3246,33 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 2),
-          row("输出模式", modeText),
-          row("音质", audio == null ? "-" : audio.summary),
-          row("无损", audio == null ? "-" : (audio.lossless ? "是" : "否 / 未知")),
-          row("输出", device.isEmpty ? "-" : device),
+          if (isLms) ...<Widget>[
+            row("输出模式", modeText),
+            row("音质", audio == null ? "-" : audio.summary),
+            row("无损", audio == null ? "-" : (audio.lossless ? "是" : "否 / 未知")),
+            row("输出", device.isEmpty ? "-" : device),
+          ] else ...<Widget>[
+            for (final line in navQualityRows(
+              _audio?.outputInfo() ?? const NavOutputInfo(),
+              audio,
+            ))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 1),
+                child: Text(
+                  line,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: SonoraColors.text2,
+                  ),
+                ),
+              ),
+            if (_settings.navVisualization) ...<Widget>[
+              const SizedBox(height: 4),
+              SpectrumBars(bars: _spectrumBars),
+            ],
+          ],
         ],
       ),
     );
@@ -5298,6 +5344,126 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     );
   }
 
+  /// Navidrome/SoLoud output configuration. Shown on the server tab for both
+  /// tracks so users can find it next to the existing LMS device setting.
+  List<Widget> _navAudioSettingsWidgets() {
+    final devices = _navDevices;
+    final selected = _settings.navOutputDevice;
+    final rates = <int>[44100, 48000, 96000, 192000];
+    return <Widget>[
+      const Text(
+        "Navidrome 输出与音质",
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 6),
+      Row(
+        children: <Widget>[
+          const SizedBox(
+            width: 90,
+            child: Text("输出设备"),
+          ),
+          Expanded(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              value: devices.contains(selected) ? selected : "",
+              items: <DropdownMenuItem<String>>[
+                const DropdownMenuItem<String>(
+                  value: "",
+                  child: Text("系统默认输出"),
+                ),
+                for (final name in devices)
+                  DropdownMenuItem<String>(value: name, child: Text(name)),
+              ],
+              onChanged: (value) async {
+                if (value == null) return;
+                final ok = await _audio?.setOutputDevice(value) ?? true;
+                if (!mounted) return;
+                if (!ok) {
+                  _log("无法切换到输出设备 $value，已保留原设置");
+                  return;
+                }
+                setState(() => _settings.navOutputDevice = value);
+                await _saveSettings();
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: () => unawaited(_scanNavDevices()),
+            icon: const Icon(Icons.refresh, size: 14),
+            label: const Text("扫描"),
+          ),
+        ],
+      ),
+      Row(
+        children: <Widget>[
+          const SizedBox(width: 90, child: Text("引擎采样率")),
+          Expanded(
+            child: DropdownButton<int>(
+              isExpanded: true,
+              value: rates.contains(_settings.navEngineSampleRate)
+                  ? _settings.navEngineSampleRate
+                  : 44100,
+              items: <DropdownMenuItem<int>>[
+                for (final rate in rates)
+                  DropdownMenuItem<int>(
+                    value: rate,
+                    child: Text("$rate Hz"),
+                  ),
+              ],
+              onChanged: (value) async {
+                if (value == null) return;
+                setState(() => _settings.navEngineSampleRate = value);
+                _audio?.configureOutput(sampleRate: value);
+                await _saveSettings();
+              },
+            ),
+          ),
+        ],
+      ),
+      SwitchListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: const Text("频谱可视化"),
+        subtitle: const Text("开启后实时分析 FFT，关闭可省电。"),
+        value: _settings.navVisualization,
+        onChanged: (value) async {
+          setState(() => _settings.navVisualization = value);
+          _audio?.setVisualization(value);
+          if (!value) _spectrumBars.value = const <double>[];
+          await _saveSettings();
+        },
+      ),
+      SwitchListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: const Text("按源采样率重建（实验）"),
+        subtitle: const Text(
+          "切歌时按曲目采样率重建引擎；尚未经 DAC 实测，不保证无 SRC。",
+        ),
+        value: _settings.navMatchSourceRate,
+        onChanged: (value) async {
+          setState(() => _settings.navMatchSourceRate = value);
+          _audio?.configureOutput(matchSourceRate: value);
+          await _saveSettings();
+        },
+      ),
+      const Text(
+        "Navidrome 经 SoLoud 走系统混音器，其他应用仍可发声；"
+        "这不是 Audirvana 式设备独占。",
+        style: TextStyle(fontSize: 11, color: SonoraColors.text3),
+      ),
+      const Divider(),
+    ];
+  }
+
+  Future<void> _scanNavDevices() async {
+    final names = await _audio?.scanDevices() ?? <String>[];
+    if (!mounted) return;
+    setState(() => _navDevices = List<String>.from(names));
+    _log("扫描到 ${names.length} 个 Navidrome 输出设备");
+  }
+
   List<Widget> _serverSettingsWidgets() {
     return <Widget>[
       const Text(
@@ -5327,6 +5493,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         "输出设备",
         _coreParams.deviceName.isEmpty ? "默认" : _coreParams.deviceName,
       ),
+      const SizedBox(height: 12),
+      ..._navAudioSettingsWidgets(),
       const SizedBox(height: 12),
       const Text(
         "服务器列表可切换/添加/修改/删除；选中一台后，下方显示它自己的配置。"

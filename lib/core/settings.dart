@@ -483,6 +483,10 @@ class AppSettings {
     this.activeLmsId = "lms-default",
     this.coreParams = const CoreParams(),
     this.localeCode = "zh",
+    this.navOutputDevice = "",
+    this.navEngineSampleRate = 44100,
+    this.navMatchSourceRate = false,
+    this.navVisualization = false,
   }) : favorites = favorites ?? const <dynamic>[],
        lyricServers = lyricServers ?? const <LyricServer>[],
        servers =
@@ -546,6 +550,19 @@ class AppSettings {
   String activeLmsId;
   CoreParams coreParams;
   String localeCode;
+
+  /// Navidrome (SoLoud) output device friendly name. Empty = system default.
+  String navOutputDevice;
+
+  /// Engine output sample rate; 44100 by default.
+  int navEngineSampleRate;
+
+  /// Experimental: rebuild the engine at the decoded source rate between
+  /// tracks. Off by default because it has not been verified on real DACs.
+  bool navMatchSourceRate;
+
+  /// FFT spectrum display. Native analysis costs CPU, so it is opt-in.
+  bool navVisualization;
 
   /// 当前选中的 LMS 服务器。
   LmsServer? get activeLms {
@@ -647,6 +664,10 @@ class AppSettings {
       "activeLmsId": activeLmsId,
       "coreParams": coreParams.toJson(),
       "localeCode": localeCode,
+      "navOutputDevice": navOutputDevice,
+      "navEngineSampleRate": navEngineSampleRate,
+      "navMatchSourceRate": navMatchSourceRate,
+      "navVisualization": navVisualization,
     };
   }
 
@@ -749,6 +770,11 @@ class AppSettings {
           ? CoreParams.fromJson(m["coreParams"] as Map<String, dynamic>)
           : const CoreParams(),
       localeCode: (m["localeCode"] ?? "zh").toString(),
+      navOutputDevice: (m["navOutputDevice"] ?? "").toString(),
+      navEngineSampleRate:
+          int.tryParse((m["navEngineSampleRate"] ?? 44100).toString()) ?? 44100,
+      navMatchSourceRate: m["navMatchSourceRate"] == true,
+      navVisualization: m["navVisualization"] == true,
     );
   }
 }

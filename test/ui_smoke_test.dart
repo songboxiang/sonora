@@ -403,6 +403,9 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await pumpApp(tester);
     await openSettingsViaMenu(tester, "服务器");
     expect(find.text("多房间同步播放"), findsOneWidget);
+    expect(find.text("Navidrome 输出与音质"), findsOneWidget);
+    expect(find.text("频谱可视化"), findsOneWidget);
+    expect(find.text("按源采样率重建（实验）"), findsOneWidget);
     expect(find.textContaining("刷新"), findsWidgets);
     expect(find.textContaining("尚未连接 LMS 播放器"), findsWidgets);
     await settle(tester);

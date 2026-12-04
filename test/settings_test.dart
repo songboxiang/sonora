@@ -5,6 +5,31 @@ import "package:flutter_test/flutter_test.dart";
 import "package:sonora/core/settings.dart";
 
 void main() {
+  group("Navidrome 输出配置持久化", () {
+    test("输出设备与采样率往返保存", () {
+      final s = AppSettings()
+        ..navOutputDevice = "USB DAC"
+        ..navEngineSampleRate = 96000
+        ..navMatchSourceRate = true
+        ..navVisualization = true;
+      final decoded = AppSettings.fromJson(
+        jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>,
+      );
+      expect(decoded.navOutputDevice, "USB DAC");
+      expect(decoded.navEngineSampleRate, 96000);
+      expect(decoded.navMatchSourceRate, isTrue);
+      expect(decoded.navVisualization, isTrue);
+    });
+
+    test("缺字段时回退到安全默认", () {
+      final decoded = AppSettings.fromJson(<String, dynamic>{});
+      expect(decoded.navOutputDevice, "");
+      expect(decoded.navEngineSampleRate, 44100);
+      expect(decoded.navMatchSourceRate, isFalse);
+      expect(decoded.navVisualization, isFalse);
+    });
+  });
+
   group("输出设备扫描", () {
     test("解析 squeezelite -l 的编号与名称", () {
       final text =

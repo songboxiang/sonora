@@ -6,6 +6,7 @@ import "package:http/http.dart" as http;
 import "package:just_audio/just_audio.dart"
     show LoopMode, PlayerState, ProcessingState;
 
+import "../audio/quality.dart";
 import "../core/models.dart";
 import "cache.dart";
 import "subsonic.dart";
@@ -27,7 +28,14 @@ class NavidromeAudio {
     this.onLog,
     NavidromeCache? cache,
     this.onCacheReady,
-  }) : _cache = cache ?? NavidromeCache();
+    String preferredDeviceName = "",
+    int engineSampleRate = 44100,
+    bool match = false,
+  })  : _preferredDeviceName = preferredDeviceName.trim(),
+        _engineSampleRate = engineSampleRate > 0 ? engineSampleRate : 44100,
+        // ignore: prefer_initializing_formals
+        _matchSourceRate = match,
+        _cache = cache ?? NavidromeCache();
 
   final void Function(String)? onLog;
   final void Function()? onCacheReady;
@@ -39,6 +47,14 @@ class NavidromeAudio {
   AudioSource? _source;
   SoundHandle? _handle;
   bool _initialized = false;
+
+  /// Persisted output selection. Empty means the system default device.
+  String _preferredDeviceName = "";
+  int _engineSampleRate = 44100;
+  // ignore: prefer_initializing_formals
+  bool _matchSourceRate = false;
+  String _deviceStateLabel = "";
+  bool _visualizationEnabled = false;
 
   /// Stale callbacks/streams from a previous track are ignored when this
   /// generation changes.
@@ -98,9 +114,92 @@ class NavidromeAudio {
 
   Future<void> _ensureEngine() async {
     if (_initialized) return;
-    await _engine.init();
+    await _engine.init(sampleRate: _engineSampleRate);
     _initialized = true;
-    _log("SoLoud 引擎已初始化");
+    _refreshDeviceState();
+    await _applyPreferredDevice();
+    if (_visualizationEnabled) _safeEnableVisualization();
+    _log("SoLoud 引擎已初始化（$_engineSampleRate Hz）");
+  }
+
+  void _refreshDeviceState() {
+    if (!_initialized) return;
+    try {
+      _deviceStateLabel = _deviceStateText(_engine.getAudioDeviceState());
+    } catch (_) {
+      _deviceStateLabel = "";
+    }
+  }
+
+  static String _deviceStateText(AudioDeviceState state) {
+    switch (state) {
+      case AudioDeviceState.started:
+        return "运行中";
+      case AudioDeviceState.starting:
+        return "启动中";
+      case AudioDeviceState.stopping:
+        return "停止中";
+      case AudioDeviceState.stopped:
+        return "已停止";
+      case AudioDeviceState.uninitialized:
+        return "未初始化";
+    }
+  }
+
+  Future<void> _applyPreferredDevice() async {
+    if (!_initialized || _preferredDeviceName.isEmpty) return;
+    final found = _findDevice(_preferredDeviceName);
+    if (found == null) {
+      _log("未找到保存的输出设备 $_preferredDeviceName，使用系统默认");
+      return;
+    }
+    try {
+      await _engine.changeDevice(newDevice: found);
+      _refreshDeviceState();
+      _log("输出设备已切换：${found.name}");
+    } catch (e) {
+      _log("切换输出设备失败：$e；使用系统默认");
+    }
+  }
+
+  PlaybackDevice? _findDevice(String name) {
+    if (!_initialized) return null;
+    try {
+      for (final d in _engine.listPlaybackDevices()) {
+        if (d.name == name || d.id.toString() == name) return d;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Rebuild the engine at the decoded source rate. Only called between
+  /// tracks, after the previous voice is stopped, never during playback.
+  Future<void> _applySourceRate(int sourceRate) async {
+    final wanted = _matchSourceRate &&
+            sourceRate >= 44100 &&
+            sourceRate <= 384000
+        ? sourceRate
+        : _engineSampleRate;
+    if (!_initialized) {
+      _engineSampleRate = wanted;
+      return;
+    }
+    if (wanted == _engineSampleRate) return;
+    try {
+      if (_visualizationEnabled) _engine.setVisualizationEnabled(false);
+      _engine.deinit();
+      _initialized = false;
+      _engineSampleRate = wanted;
+      await _engine.init(sampleRate: wanted);
+      _initialized = true;
+      _refreshDeviceState();
+      await _applyPreferredDevice();
+      if (_visualizationEnabled) _safeEnableVisualization();
+      _log("引擎按源采样率重建：$wanted Hz");
+    } catch (e) {
+      _log("引擎重建失败，沿用原采样率：$e");
+      _initialized = true;
+    }
   }
 
   Future<void> playSong({
@@ -112,6 +211,9 @@ class NavidromeAudio {
   }) async {
     if (_disposed) return;
     await _stopCurrent(advanceGeneration: true);
+    if (_disposed) return;
+    await _applySourceRate(song.audio?.sampleRate ?? 0);
+    if (_disposed) return;
     await _ensureEngine();
     if (_disposed) return;
 
@@ -446,6 +548,97 @@ class NavidromeAudio {
     // Queue-level shuffle is applied by NavidromeQueue nextIndex().
   }
 
+  /// Friendly names of outputs exposed by miniaudio. Empty until the engine
+  /// has been initialized; callers may retry after playback starts.
+  /// Ensure the engine exists before enumerating outputs. Used by the
+  /// settings screen's scan button; initialising without a voice is safe.
+  Future<List<String>> scanDevices() async {
+    await _ensureEngine();
+    return availableDeviceNames();
+  }
+
+  List<String> availableDeviceNames() {
+    if (!_initialized) return const <String>[];
+    try {
+      return _engine
+          .listPlaybackDevices()
+          .map((d) => d.name)
+          .toList(growable: false);
+    } catch (_) {
+      return const <String>[];
+    }
+  }
+
+  /// Persist and immediately apply an output device. Empty restores default.
+  Future<bool> setOutputDevice(String name) async {
+    _preferredDeviceName = name.trim();
+    if (!_initialized) return true;
+    if (_preferredDeviceName.isEmpty) {
+      try {
+        await _engine.changeDevice();
+        _refreshDeviceState();
+        return true;
+      } catch (e) {
+        _log("恢复默认输出设备失败：$e");
+        return false;
+      }
+    }
+    final device = _findDevice(_preferredDeviceName);
+    if (device == null) return false;
+    try {
+      await _engine.changeDevice(newDevice: device);
+      _refreshDeviceState();
+      _log("输出设备已切换：${device.name}");
+      return true;
+    } catch (e) {
+      _log("切换输出设备失败：$e");
+      return false;
+    }
+  }
+
+  void configureOutput({
+    int? sampleRate,
+    bool? matchSourceRate,
+  }) {
+    if (sampleRate != null && sampleRate > 0) _engineSampleRate = sampleRate;
+    if (matchSourceRate != null) _matchSourceRate = matchSourceRate;
+  }
+
+  NavOutputInfo outputInfo() {
+    _refreshDeviceState();
+    return NavOutputInfo(
+      deviceId: -1,
+      deviceName: _preferredDeviceName,
+      engineSampleRate: _engineSampleRate,
+      deviceState: _deviceStateLabel,
+      visualization: _visualizationEnabled,
+    );
+  }
+
+  Stream<AudioVisualizationData> get visualizationStream =>
+      _engine.audioVisualizationEvents;
+
+  bool get visualizationEnabled => _visualizationEnabled;
+
+  void _safeEnableVisualization() => setVisualization(true);
+
+  /// FFT visualisation is off by default: native analysis costs CPU and the
+  /// stream must have a listener before SoLoud emits packets.
+  void setVisualization(bool enabled) {
+    _visualizationEnabled = enabled;
+    if (!_initialized) return;
+    try {
+      _engine.setVisualizationEnabled(
+        enabled,
+        windowSize: 512,
+        kind: VisualizationKind.fft,
+        channel: VisualizationChannel.merged,
+      );
+    } catch (e) {
+      _log("频谱可视化开关失败：$e");
+    }
+  }
+
   Future<void> stop() => _stopCurrent(advanceGeneration: true);
 
   Future<void> dispose() async {
@@ -456,6 +649,11 @@ class NavidromeAudio {
     await _stateCtrl.close();
     _http.close();
     if (_initialized) {
+      if (_visualizationEnabled) {
+        try {
+          _engine.setVisualizationEnabled(false);
+        } catch (_) {}
+      }
       _engine.deinit();
       _initialized = false;
     }
