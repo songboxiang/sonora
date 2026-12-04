@@ -380,7 +380,14 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
       findsOneWidget,
     );
     expect(
-      find.text("LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ 或频谱。"),
+      find.text(
+        "LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ；频谱可由 -v 旁路读取。",
+      ),
+      findsOneWidget,
+    );
+    expect(find.text("LMS 实时频谱"), findsOneWidget);
+    expect(
+      find.text("通过 squeezelite -v 旁路读取 PCM，仅用于可视化；改变后需重启核心。"),
       findsOneWidget,
     );
     await settle(tester);

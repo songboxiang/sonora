@@ -18,6 +18,7 @@ class CoreRunner {
     this.device,
     this.mac,
     this.params,
+    this.visualization = false,
     this.onLog,
   });
 
@@ -32,6 +33,7 @@ class CoreRunner {
 
   /// 可选：来自「修改配置」的完整参数集。提供后覆盖 device/name/mac 的简写。
   final CoreParams? params;
+  final bool visualization;
   final void Function(String line)? onLog;
 
   Process? _process;
@@ -94,6 +96,22 @@ class CoreRunner {
     return octets.map((v) => v.toRadixString(16).padLeft(2, "0")).join(":");
   }
 
+  /// The exact MAC handed to -m. The shm name is derived from it, so the
+  /// reader and the core must resolve it identically.
+  static String resolveMac(
+    String? explicit, {
+    String? hostname,
+    String? user,
+  }) {
+    if (explicit != null && explicit.trim().isNotEmpty) return explicit.trim();
+    return macFromSeed(
+      "sonora:${hostname ?? Platform.localHostname}:${user ?? Platform.environment["USER"] ?? ""}",
+    );
+  }
+
+  /// squeezelite output_vis.c: `/squeezelite-<six lowercase hex octets>`.
+  static String visShmName(String mac) => "/squeezelite-$mac";
+
   /// 纯函数：构造 squeezelite 启动参数。
   static List<String> buildArgs({
     required String lmsHost,
@@ -102,6 +120,7 @@ class CoreRunner {
     String? device,
     String? mac,
     CoreParams? params,
+    bool visualization = false,
   }) {
     if (params != null) {
       return buildCoreArgs(
@@ -109,6 +128,7 @@ class CoreRunner {
         lmsHost: lmsHost,
         slimPort: slimPort,
         mac: mac ?? "",
+        visualization: visualization,
       );
     }
     final args = <String>["-s", "$lmsHost:$slimPort", "-n", playerName];
@@ -119,6 +139,7 @@ class CoreRunner {
     if (mac != null && mac.isNotEmpty) {
       args.addAll(<String>["-m", mac]);
     }
+    if (visualization) args.add("-v");
     return args;
   }
 
@@ -182,11 +203,7 @@ class CoreRunner {
       bundledPath: bundledPath,
       userPath: userPath,
     );
-    final effectiveMac =
-        mac ??
-        macFromSeed(
-          "sonora:${Platform.localHostname}:${Platform.environment["USER"] ?? ""}",
-        );
+    final effectiveMac = resolveMac(mac);
     final args = buildArgs(
       lmsHost: lmsHost,
       slimPort: slimPort,

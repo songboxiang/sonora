@@ -46,6 +46,7 @@ class CoreParams {
     this.outputBufferKb = 3445,
     this.modelName = "",
     this.extraArgs = "",
+    this.visualization = false,
   });
 
   final String profile;
@@ -61,6 +62,9 @@ class CoreParams {
   final String modelName;
   final String extraArgs;
 
+  /// Add squeezelite -v for LMS visualization export.
+  final bool visualization;
+
   CoreParams copyWith({
     String? profile,
     String? device,
@@ -74,6 +78,7 @@ class CoreParams {
     int? outputBufferKb,
     String? modelName,
     String? extraArgs,
+    bool? visualization,
   }) {
     return CoreParams(
       profile: profile ?? this.profile,
@@ -88,6 +93,7 @@ class CoreParams {
       outputBufferKb: outputBufferKb ?? this.outputBufferKb,
       modelName: modelName ?? this.modelName,
       extraArgs: extraArgs ?? this.extraArgs,
+      visualization: visualization ?? this.visualization,
     );
   }
 
@@ -104,6 +110,7 @@ class CoreParams {
     "outputBufferKb": outputBufferKb,
     "modelName": modelName,
     "extraArgs": extraArgs,
+    "visualization": visualization,
   };
 
   static CoreParams fromJson(Map<String, dynamic> m) => CoreParams(
@@ -122,6 +129,7 @@ class CoreParams {
         int.tryParse((m["outputBufferKb"] ?? 3445).toString()) ?? 3445,
     modelName: (m["modelName"] ?? "").toString(),
     extraArgs: (m["extraArgs"] ?? "").toString(),
+    visualization: m["visualization"] == true,
   );
 }
 
@@ -145,6 +153,7 @@ const Map<String, String> coreParamHelp = <String, String>{
   "buffers": "-b：流缓冲/输出缓冲（KB）。大缓冲更稳但延迟更高；默认 2048:3445。",
   "modelName": "-M：上报给 LMS 的播放器型号，仅用于显示与皮肤匹配，可留空。",
   "extraArgs": "其它原样追加给 squeezelite 的参数，例如 -c flac,pcm,dsd；不了解时留空。",
+  "visualization": "-v：旁路导出 PCM 供本机频谱可视化，不影响音频输出与码率直通。",
 };
 
 /// P0：LMS 输出模式的一行摘要，设置页与音质卡片共用。
@@ -218,6 +227,7 @@ List<String> buildCoreArgs({
   required String lmsHost,
   int slimPort = 3483,
   String mac = "",
+  bool visualization = false,
 }) {
   final args = <String>["-s", "$lmsHost:$slimPort", "-n", params.playerName];
   if (params.device.trim().isNotEmpty) {
@@ -241,6 +251,7 @@ List<String> buildCoreArgs({
     );
   }
   if (mac.trim().isNotEmpty) args.addAll(<String>["-m", mac.trim()]);
+  if (params.visualization) args.add("-v");
   return args;
 }
 

@@ -46,6 +46,20 @@ void main() {
     });
   });
 
+  group("LMS 可视化参数", () {
+    test("核心参数开关往返保存", () {
+      final p = const CoreParams(visualization: true);
+      final decoded = CoreParams.fromJson(
+        jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>,
+      );
+      expect(decoded.visualization, isTrue);
+      expect(
+        AppSettings.fromJson(<String, dynamic>{}).coreParams.visualization,
+        isFalse,
+      );
+    });
+  });
+
   group("输出设备扫描", () {
     test("解析 squeezelite -l 的编号与名称", () {
       final text =

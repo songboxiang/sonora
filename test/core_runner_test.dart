@@ -114,5 +114,27 @@ void main() {
       expect(args, contains("-D"));
       expect(args, containsAll(["-a", "20:0"]));
     });
+
+    test("visualization 开启时生成 -v", () {
+      final args = CoreRunner.buildArgs(
+        lmsHost: "lms",
+        params: const CoreParams(visualization: true),
+      );
+      expect(args, contains("-v"));
+    });
+
+    test("简写参数与可预测 shm 名", () {
+      final args = CoreRunner.buildArgs(
+        lmsHost: "lms",
+        mac: "02:aa:bb:cc:dd:ee",
+        visualization: true,
+      );
+      expect(args, containsAll(["-m", "02:aa:bb:cc:dd:ee"]));
+      expect(args, contains("-v"));
+      expect(
+        CoreRunner.visShmName("02:aa:bb:cc:dd:ee"),
+        "/squeezelite-02:aa:bb:cc:dd:ee",
+      );
+    });
   });
 }

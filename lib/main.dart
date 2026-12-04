@@ -35,6 +35,7 @@ import "navidrome/cache.dart";
 import "navidrome/playback.dart";
 import "navidrome/subsonic.dart";
 import "squeezelite/core_runner.dart";
+import "squeezelite/vis_reader.dart";
 import "ui/sonora_theme.dart";
 import "ui/big_screen.dart";
 import "ui/spectrum.dart";
@@ -45,6 +46,7 @@ part "home_upgrade.dart";
 part "home_server.dart";
 part "home_cache.dart";
 part "home_eq.dart";
+part "home_vis.dart";
 part "home_transport.dart";
 
 /// Startup auto-restore can be disabled in widget tests to avoid real network
@@ -241,6 +243,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   LmsTarget? _target;
   CoreRunner? _runner;
+  LmsVisReader? _lmsVis;
   Timer? _timer;
   String? _playerId;
   /// LMS multi-room sync state.
@@ -471,6 +474,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     appLocaleNotifier.removeListener(_onLocaleChanged);
+    _detachLmsVis();
     _visualSub?.cancel();
     _spectrumBars.dispose();
     _settingsRevision.dispose();
@@ -2477,6 +2481,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       lmsPort: target.port,
       slimPort: target.slimPort,
       playerName: playerName,
+      mac: CoreRunner.resolveMac(null),
       params: _coreParams,
       onLog: _log,
     );
@@ -2489,6 +2494,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _log(
         "核心已自动拉起 pid=${p.pid}（设备 ${_coreParams.device.isEmpty ? '默认' : _coreParams.device}）",
       );
+      _startLmsVis(CoreRunner.resolveMac(null));
       await _saveSettings();
 
       final before = await lmsPlayerCount(
@@ -2537,6 +2543,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Future<void> _stopCore() async {
     _timer?.cancel();
     _timer = null;
+    _stopLmsVis();
     final runner = _runner;
     if (runner == null) return;
     await runner.stop();
@@ -3202,34 +3209,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _qualityCard() {
     final isLms = _source != "navidrome";
-    final modeText = isLms
-        ? lmsOutputModeLabel(_coreParams)
-        : "客户端流解码（不经 squeezelite）";
     final audio = _audioInfo;
     final device = isLms
         ? (_coreParams.deviceName.isNotEmpty
               ? _coreParams.deviceName
               : _coreParams.device)
         : "SoLoud · $_currentServerName";
-    Widget row(String label, String value) => Row(
-          children: <Widget>[
-            SizedBox(
-              width: 54,
-              child: Text(
-                "$label：",
-                style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
-              ),
-            ),
-          ],
-        );
     return SonoraGlassPanel(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       radius: 10,
@@ -3253,12 +3238,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 2),
-          if (isLms) ...<Widget>[
-            row("输出模式", modeText),
-            row("音质", audio == null ? "-" : audio.summary),
-            row("无损", audio == null ? "-" : (audio.lossless ? "是" : "否 / 未知")),
-            row("输出", device.isEmpty ? "-" : device),
-          ] else ...<Widget>[
+          if (isLms) ..._lmsQualityWidgets(device) else ...<Widget>[
             for (final line in navQualityRows(
               _audio?.outputInfo() ?? const NavOutputInfo(),
               audio,
@@ -5514,6 +5494,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         _coreParams.deviceName.isEmpty ? "默认" : _coreParams.deviceName,
       ),
       const SizedBox(height: 12),
+      _lmsVisSwitch(),
       ..._navAudioSettingsWidgets(),
       const SizedBox(height: 12),
       const Text(

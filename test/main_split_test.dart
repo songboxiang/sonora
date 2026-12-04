@@ -9,6 +9,8 @@ void main() {
       "home_upgrade.dart",
       "home_server.dart",
       "home_cache.dart",
+      "home_eq.dart",
+      "home_vis.dart",
       "home_transport.dart",
     ];
 

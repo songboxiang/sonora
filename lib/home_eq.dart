@@ -89,7 +89,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
         ),
       ] else
         const Text(
-          "LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ 或频谱。",
+          "LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ；频谱可由 -v 旁路读取。",
           style: TextStyle(fontSize: 11, color: SonoraColors.text3),
         ),
     ];
