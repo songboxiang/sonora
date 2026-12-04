@@ -1,6 +1,8 @@
 import "dart:convert";
 import "dart:io";
 
+import "../audio/eq.dart";
+
 /// 两条曲库轨道。navidrome 内部标识表示 OpenSubsonic 客户端流轨道。
 enum LibraryTrack { lms, navidrome }
 
@@ -487,7 +489,11 @@ class AppSettings {
     this.navEngineSampleRate = 44100,
     this.navMatchSourceRate = false,
     this.navVisualization = false,
-  }) : favorites = favorites ?? const <dynamic>[],
+    this.eqEnabled = false,
+    this.eqBypass = false,
+    List<EqBand>? eqBands,
+  }) : eqBands = eqBands ?? flatEqBands(),
+       favorites = favorites ?? const <dynamic>[],
        lyricServers = lyricServers ?? const <LyricServer>[],
        servers =
            servers ??
@@ -563,6 +569,15 @@ class AppSettings {
 
   /// FFT spectrum display. Native analysis costs CPU, so it is opt-in.
   bool navVisualization;
+
+  /// Ten-band parametric EQ (Navidrome/SoLoud playback only).
+  bool eqEnabled;
+
+  /// A/B bypass keeps the preset but routes the dry signal.
+  bool eqBypass;
+
+  /// Persisted band gains / frequencies / Q.
+  List<EqBand> eqBands;
 
   /// 当前选中的 LMS 服务器。
   LmsServer? get activeLms {
@@ -668,6 +683,9 @@ class AppSettings {
       "navEngineSampleRate": navEngineSampleRate,
       "navMatchSourceRate": navMatchSourceRate,
       "navVisualization": navVisualization,
+      "eqEnabled": eqEnabled,
+      "eqBypass": eqBypass,
+      "eqBands": eqBandsToJson(eqBands),
     };
   }
 
@@ -775,6 +793,9 @@ class AppSettings {
           int.tryParse((m["navEngineSampleRate"] ?? 44100).toString()) ?? 44100,
       navMatchSourceRate: m["navMatchSourceRate"] == true,
       navVisualization: m["navVisualization"] == true,
+      eqEnabled: m["eqEnabled"] == true,
+      eqBypass: m["eqBypass"] == true,
+      eqBands: eqBandsFromJson(m["eqBands"]),
     );
   }
 }

@@ -22,6 +22,7 @@ import "core/library_sync.dart";
 import "package:flutter_soloud/flutter_soloud.dart"
     show AudioVisualizationData;
 
+import "audio/eq.dart";
 import "audio/quality.dart";
 import "core/l10n.dart";
 import "core/lyric_cache.dart";
@@ -43,6 +44,7 @@ import "ui/playlists.dart";
 part "home_upgrade.dart";
 part "home_server.dart";
 part "home_cache.dart";
+part "home_eq.dart";
 part "home_transport.dart";
 
 /// Startup auto-restore can be disabled in widget tests to avoid real network
@@ -2684,6 +2686,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       },
     );
     _audio!.setVisualization(_settings.navVisualization);
+    _audio!.configureEq(
+      enabled: _settings.eqEnabled,
+      bypass: _settings.eqBypass,
+      bands: _settings.eqBands,
+    );
     _visualSub ??= _audio!.visualizationStream.listen((packet) {
       final fft = packet.fftData;
       if (fft == null) return;
@@ -3268,6 +3275,18 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 1),
+              child: Text(
+                "均衡器：${_eqStatusText()}",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: SonoraColors.text2,
+                ),
+              ),
+            ),
             if (_settings.navVisualization) ...<Widget>[
               const SizedBox(height: 4),
               SpectrumBars(bars: _spectrumBars),
@@ -5448,6 +5467,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           await _saveSettings();
         },
       ),
+      ..._eqSettingsWidgets(),
       const Text(
         "Navidrome 经 SoLoud 走系统混音器，其他应用仍可发声；"
         "这不是 Audirvana 式设备独占。",

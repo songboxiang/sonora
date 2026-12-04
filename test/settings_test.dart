@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
+import "package:sonora/audio/eq.dart";
 import "package:sonora/core/settings.dart";
 
 void main() {
@@ -19,6 +20,18 @@ void main() {
       expect(decoded.navEngineSampleRate, 96000);
       expect(decoded.navMatchSourceRate, isTrue);
       expect(decoded.navVisualization, isTrue);
+
+      final eq = AppSettings.fromJson(
+        jsonDecode(jsonEncode(<String, dynamic>{
+          ...s.toJson(),
+          "eqEnabled": true,
+          "eqBypass": true,
+          "eqBands": eqBandsToJson(findEqPreset("流行")!.bands()),
+        })) as Map<String, dynamic>,
+      );
+      expect(eq.eqEnabled, isTrue);
+      expect(eq.eqBypass, isTrue);
+      expect(eq.eqBands.first.gainDb, 3);
     });
 
     test("缺字段时回退到安全默认", () {
@@ -27,6 +40,9 @@ void main() {
       expect(decoded.navEngineSampleRate, 44100);
       expect(decoded.navMatchSourceRate, isFalse);
       expect(decoded.navVisualization, isFalse);
+      expect(decoded.eqEnabled, isFalse);
+      expect(decoded.eqBypass, isFalse);
+      expect(decoded.eqBands.length, eqBandCount);
     });
   });
 

@@ -371,6 +371,21 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await settle(tester);
   });
 
+  testWidgets("服务器页提供十段参数均衡器与 A/B 旁通", (tester) async {
+    await pumpApp(tester);
+    await openSettingsViaMenu(tester, "服务器");
+    expect(find.text("参数均衡器"), findsOneWidget);
+    expect(
+      find.text("10 段 PEQ，仅作用于 Navidrome 播放链路。"),
+      findsOneWidget,
+    );
+    expect(
+      find.text("LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ 或频谱。"),
+      findsOneWidget,
+    );
+    await settle(tester);
+  });
+
   testWidgets("我的收藏数量只统计当前 LMS 收藏", (tester) async {
     seedFavoriteSettings("lms", "alpha");
     await pumpApp(tester);

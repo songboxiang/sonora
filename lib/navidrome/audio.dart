@@ -6,6 +6,7 @@ import "package:http/http.dart" as http;
 import "package:just_audio/just_audio.dart"
     show LoopMode, PlayerState, ProcessingState;
 
+import "../audio/eq.dart";
 import "../audio/quality.dart";
 import "../core/models.dart";
 import "cache.dart";
@@ -55,6 +56,12 @@ class NavidromeAudio {
   bool _matchSourceRate = false;
   String _deviceStateLabel = "";
   bool _visualizationEnabled = false;
+
+  /// Global EQ state. Track changes do not clear it; an engine rebuild does,
+  /// so _applyEq() is called again whenever the engine comes back up.
+  bool _eqEnabled = false;
+  bool _eqBypass = false;
+  List<EqBand> _eqBands = flatEqBands();
 
   /// Stale callbacks/streams from a previous track are ignored when this
   /// generation changes.
@@ -119,6 +126,7 @@ class NavidromeAudio {
     _refreshDeviceState();
     await _applyPreferredDevice();
     if (_visualizationEnabled) _safeEnableVisualization();
+    _applyEq();
     _log("SoLoud 引擎已初始化（$_engineSampleRate Hz）");
   }
 
@@ -195,6 +203,7 @@ class NavidromeAudio {
       _refreshDeviceState();
       await _applyPreferredDevice();
       if (_visualizationEnabled) _safeEnableVisualization();
+      _applyEq();
       _log("引擎按源采样率重建：$wanted Hz");
     } catch (e) {
       _log("引擎重建失败，沿用原采样率：$e");
@@ -639,6 +648,52 @@ class NavidromeAudio {
     }
   }
 
+  /// Apply the parametric EQ to SoLoud's global filter chain. Global means
+  /// it survives every track change, unlike a per-source filter.
+  void configureEq({
+    bool? enabled,
+    bool? bypass,
+    List<EqBand>? bands,
+  }) {
+    if (enabled != null) _eqEnabled = enabled;
+    if (bypass != null) _eqBypass = bypass;
+    if (bands != null) _eqBands = List<EqBand>.from(bands);
+    _applyEq();
+  }
+
+  bool get eqActive => _eqEnabled && !_eqBypass && _initialized;
+
+  void _applyEq() {
+    if (!_initialized) return;
+    final eq = _engine.filters.parametricEqFilter;
+    try {
+      if (!_eqEnabled || _eqBypass || _eqBands.isEmpty) {
+        if (eq.isActive) eq.deactivate();
+        return;
+      }
+      if (!eq.isActive) eq.activate();
+      eq.wet.value = 1.0;
+      eq.numBands.value = _eqBands.length.toDouble();
+      final gains = eqLinearGains(_eqBands);
+      for (var i = 0; i < _eqBands.length; i++) {
+        eq.bandGain(i).value = gains[i];
+        eq.bandFreq(i).value = _eqBands[i].frequency;
+        eq.bandQ(i).value = _eqBands[i].q;
+      }
+      _log("参数均衡器已启用（${_eqBands.length} 段）");
+    } catch (e) {
+      _log("参数均衡器设置失败：$e");
+    }
+  }
+
+  void _clearEq() {
+    if (!_initialized) return;
+    try {
+      final eq = _engine.filters.parametricEqFilter;
+      if (eq.isActive) eq.deactivate();
+    } catch (_) {}
+  }
+
   Future<void> stop() => _stopCurrent(advanceGeneration: true);
 
   Future<void> dispose() async {
@@ -654,6 +709,7 @@ class NavidromeAudio {
           _engine.setVisualizationEnabled(false);
         } catch (_) {}
       }
+      _clearEq();
       _engine.deinit();
       _initialized = false;
     }
