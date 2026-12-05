@@ -108,6 +108,16 @@ void main() {
       expect(fftToDisplayBars(fft, 8).first, 1.0);
     });
 
+    test("engine-normalized FFT is not mapped twice", () {
+      // SoLoud hands back Web Audio style 0..1 bins. A 0.5 bin is an ordinary
+      // music level and must never be pinned at the top of the display.
+      final fft = Float32List(256);
+      fft[32] = 0.5;
+      final bars = normalizedFftToBars(fft, 32);
+      expect(bars.any((v) => v >= 0.4 && v <= 0.6), isTrue);
+      expect(bars.every((v) => v < 1.0), isTrue);
+    });
+
     test("smoother attacks fast and releases slowly", () {
       final smoother = SpectrumSmoother(2);
       final up = smoother.apply(<double>[1, 0]);

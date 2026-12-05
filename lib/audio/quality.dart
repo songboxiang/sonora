@@ -137,6 +137,14 @@ List<double> fftToDisplayBars(
   return bars;
 }
 
+/// Convert FFT bins that are already normalized to 0..1 by the audio engine
+/// into display bars. SoLoud follows the Web Audio AnalyserNode convention:
+/// its FFT values are already a dB-normalized 0..1 range (-100..-30 dB by
+/// default). Applying another dB mapping here pushes ordinary music bins past
+/// the ceiling and pins every bar at 1.0.
+List<double> normalizedFftToBars(Float32List fft, int barCount) =>
+    fftToBars(fft, barCount);
+
 /// Smooths bar values with a fast attack and slower release.
 /// Keeps the display lively without flickering between engine packets.
 class SpectrumSmoother {
