@@ -68,6 +68,7 @@ void main() {
     await tester.tap(find.byTooltip("设置"));
     await tester.pumpAndSettle();
     expect(find.text("服务器"), findsOneWidget);
+    expect(find.text("音质"), findsOneWidget);
     expect(find.text("缓存"), findsOneWidget);
     expect(find.text("关于 · 检查更新"), findsOneWidget);
     expect(find.text("帮助"), findsOneWidget);
@@ -161,6 +162,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("当前播放效果"), findsNothing);
     expect(find.byTooltip("曲目资料"), findsOneWidget);
+    expect(find.byTooltip("实时频谱"), findsOneWidget);
+    await tester.tap(find.byTooltip("实时频谱"));
+    await tester.pumpAndSettle();
+    expect(find.text("实时频谱"), findsWidgets);
+    expect(find.textContaining("播放链路"), findsOneWidget);
+    expect(find.textContaining("频谱状态"), findsOneWidget);
+    expect(find.textContaining("频谱未开启"), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip("曲目资料"));
     await tester.pumpAndSettle();
     expect(find.text("当前播放效果"), findsOneWidget);
@@ -371,9 +381,10 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await settle(tester);
   });
 
-  testWidgets("服务器页提供十段参数均衡器与 A/B 旁通", (tester) async {
+  testWidgets("音质页集中十段参数均衡器、A/B 旁通与频谱入口", (tester) async {
     await pumpApp(tester);
-    await openSettingsViaMenu(tester, "服务器");
+    await openSettingsViaMenu(tester, "音质");
+    expect(find.text("音质与 DSP"), findsOneWidget);
     expect(find.text("参数均衡器"), findsOneWidget);
     expect(
       find.text("10 段 PEQ，仅作用于 Navidrome 播放链路。"),
@@ -387,9 +398,10 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     );
     expect(find.text("LMS 实时频谱"), findsOneWidget);
     expect(
-      find.text("开启后音质卡显示实时频谱条；仅可视化，不影响码率直通。核心会自动重启。"),
+      find.text("核心加 -v 旁路导出；在「音质」页或播放器实时频谱入口查看。"),
       findsOneWidget,
     );
+    expect(find.text("查看全屏频谱"), findsWidgets);
     await settle(tester);
   });
 
@@ -425,9 +437,7 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await pumpApp(tester);
     await openSettingsViaMenu(tester, "服务器");
     expect(find.text("多房间同步播放"), findsOneWidget);
-    expect(find.text("Navidrome 输出与音质"), findsOneWidget);
-    expect(find.text("Navidrome 实时频谱"), findsOneWidget);
-    expect(find.text("按源采样率重建（实验）"), findsOneWidget);
+    expect(find.text("歌词服务器（自定义）"), findsOneWidget);
     expect(find.textContaining("刷新"), findsWidgets);
     expect(find.textContaining("尚未连接 LMS 播放器"), findsWidgets);
     await settle(tester);

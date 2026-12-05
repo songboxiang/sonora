@@ -48,6 +48,7 @@ part "home_cache.dart";
 part "home_eq.dart";
 part "home_vis.dart";
 part "home_transport.dart";
+part "home_dsp.dart";
 
 /// Startup auto-restore can be disabled in widget tests to avoid real network
 /// and CoreRunner side effects. Production always keeps the default true.
@@ -4104,6 +4105,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           active: _showTrackInfo,
           onTap: () => setState(() => _showTrackInfo = !_showTrackInfo),
         ),
+        _spectrumToggle(),
       ],
       panels: panels,
       focusMode: _focusMode,
@@ -4965,6 +4967,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             () => setState(() => _showAlbumInfo = !_showAlbumInfo)),
         _smallToggle(Icons.info_outline, "曲目资料", _showTrackInfo,
             () => setState(() => _showTrackInfo = !_showTrackInfo)),
+        _smallSpectrumToggle(),
       ],
     );
   }
@@ -5170,8 +5173,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _settingsScreenBody({int initialTab = 0}) {
     return DefaultTabController(
-      length: 5,
-      initialIndex: initialTab < 0 ? 0 : (initialTab > 4 ? 4 : initialTab),
+      length: 6,
+      initialIndex: initialTab < 0 ? 0 : (initialTab > 5 ? 5 : initialTab),
       child: Scaffold(
         key: _settingsScaffoldKey,
         appBar: AppBar(
@@ -5182,6 +5185,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           bottom: TabBar(
             tabs: <Widget>[
               Tab(text: tr("服务器")),
+              Tab(text: tr("音质")),
               Tab(text: tr("缓存")),
               Tab(text: tr("关于")),
               Tab(text: tr("语言")),
@@ -5204,6 +5208,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: _serverSettingsWidgets(),
+              ),
+            ),
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _dspSettingsWidgets(),
               ),
             ),
             SingleChildScrollView(
@@ -5425,7 +5436,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         contentPadding: EdgeInsets.zero,
         title: const Text("Navidrome 实时频谱"),
         subtitle: const Text(
-          "仅作用于当前 Navidrome 播放链路；开启后音质卡显示实时频谱条。",
+          "仅作用于当前 Navidrome 播放链路；在「音质」页或播放器实时频谱入口查看。",
         ),
         value: _settings.navVisualization,
         onChanged: (value) async {
@@ -5475,8 +5486,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       const SizedBox(height: 8),
       ..._serverListWidgets(),
       const Divider(),
-      _lmsVisSwitch(),
-      const Divider(),
       ..._serverDetailWidgets(),
       if (_busy) const LinearProgressIndicator(),
       const Divider(),
@@ -5493,35 +5502,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         "当前曲库",
         _activeLibrary == "lms" ? "LMS" : "OpenSubsonic · $_currentServerName",
       ),
-      _statusRow(
-        "输出设备",
-        _coreParams.deviceName.isEmpty ? "默认" : _coreParams.deviceName,
-      ),
-      ..._navAudioSettingsWidgets(),
       const SizedBox(height: 12),
       const Text(
-        "服务器列表可切换/添加/修改/删除；选中一台后，下方显示它自己的配置。"
-        "本地音质参数与输出设备只属于 LMS 服务器。",
+        "服务器列表可切换/添加/修改/删除；输出设备、DSP 与频谱在独立的「音质」标签页。",
         style: TextStyle(fontSize: 12, color: SonoraColors.text3),
-      ),
-      const Divider(),
-      Row(
-        children: <Widget>[
-          const Text(
-            "曲库元数据缓存",
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const Spacer(),
-          OutlinedButton.icon(
-            onPressed: _showCacheDialog,
-            icon: const Icon(Icons.storage_outlined, size: 16),
-            label: Text(tr("查看 / 清理")),
-          ),
-        ],
-      ),
-      const Text(
-        "只存曲库元数据，不存封面与音频；7 天过期、8 MiB 上限、按最近使用回收。",
-        style: TextStyle(fontSize: 11, color: SonoraColors.text3),
       ),
       const Divider(),
       Row(
@@ -5920,10 +5904,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               onSelected: (value) {
                 const tabs = <String, int>{
                   "server": 0,
-                  "cache": 1,
-                  "about": 2,
-                  "general": 3,
-                  "help": 4,
+                  "dsp": 1,
+                  "cache": 2,
+                  "about": 3,
+                  "general": 4,
+                  "help": 5,
                 };
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -5940,6 +5925,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                       Icon(Icons.dns_outlined, size: 17),
                       SizedBox(width: 10),
                       Text(tr("服务器")),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: "dsp",
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.equalizer, size: 17),
+                      SizedBox(width: 10),
+                      Text(tr("音质")),
                     ],
                   ),
                 ),

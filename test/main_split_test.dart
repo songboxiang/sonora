@@ -12,6 +12,7 @@ void main() {
       "home_eq.dart",
       "home_vis.dart",
       "home_transport.dart",
+      "home_dsp.dart",
     ];
 
     for (final name in parts) {

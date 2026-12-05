@@ -68,8 +68,17 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        for (var i = 0; i < _settings.eqBands.length; i++) _eqBandSlider(i),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (var i = 0; i < _settings.eqBands.length; i++)
+                _eqBandSlider(i),
+            ],
+          ),
+        ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -84,7 +93,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
           ),
         ),
         const Text(
-          "增益为线性幅度换算（1.0 = 0 dB）；A/B 旁通立即对比原始声音。",
+          "横轴为频率、纵轴为增益（1.0 = 0 dB 线性幅度）；A/B 旁通立即对比原始声音。",
           style: TextStyle(fontSize: 11, color: SonoraColors.text3),
         ),
       ] else
@@ -95,47 +104,59 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
     ];
   }
 
+  /// Conventional graphic-EQ layout: one vertical fader per frequency band,
+  /// bands arranged left to right along the frequency axis.
   Widget _eqBandSlider(int i) {
     final band = _settings.eqBands[i];
     final label = band.frequency >= 1000
-        ? "${(band.frequency / 1000).toStringAsFixed(band.frequency >= 10000 ? 0 : 1)}k Hz"
-        : "${band.frequency.round()} Hz";
+        ? "${(band.frequency / 1000).toStringAsFixed(band.frequency >= 10000 ? 0 : 1)}k"
+        : "${band.frequency.round()}";
     final gain =
-        "${band.gainDb >= 0 ? '+' : ''}${band.gainDb.toStringAsFixed(1)} dB";
-    return Row(
-      children: <Widget>[
-        SizedBox(
-          width: 54,
-          child: Text(
+        "${band.gainDb >= 0 ? '+' : ''}${band.gainDb.toStringAsFixed(1)}";
+    return SizedBox(
+      width: 52,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          SizedBox(
+            height: 18,
+            child: Text(
+              gain,
+              style: const TextStyle(fontSize: 9, color: SonoraColors.text2),
+            ),
+          ),
+          RotatedBox(
+            quarterTurns: 3,
+            child: SizedBox(
+              width: 120,
+              height: 34,
+              child: Slider(
+                value: band.gainDb,
+                min: -eqMaxDb,
+                max: eqMaxDb,
+                divisions: 48,
+                label: "$gain dB",
+                onChanged: (value) {
+                  setState(
+                    () => _settings.eqBands[i] = band.copyWith(gainDb: value),
+                  );
+                  _audio?.configureEq(bands: _settings.eqBands);
+                },
+                onChangeEnd: (_) => unawaited(_saveSettings()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
             label,
-            style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
+            style: const TextStyle(fontSize: 10, color: SonoraColors.text2),
           ),
-        ),
-        Expanded(
-          child: Slider(
-            value: band.gainDb,
-            min: -eqMaxDb,
-            max: eqMaxDb,
-            divisions: 48,
-            label: gain,
-            onChanged: (value) {
-              setState(
-                () => _settings.eqBands[i] = band.copyWith(gainDb: value),
-              );
-              _audio?.configureEq(bands: _settings.eqBands);
-            },
-            onChangeEnd: (_) => unawaited(_saveSettings()),
+          Text(
+            "Hz",
+            style: const TextStyle(fontSize: 8, color: SonoraColors.text3),
           ),
-        ),
-        SizedBox(
-          width: 48,
-          child: Text(
-            gain,
-            textAlign: TextAlign.right,
-            style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

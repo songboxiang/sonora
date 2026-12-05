@@ -214,4 +214,8 @@ const Map<String, String> enStrings = <String, String>{
   "人声": "Vocal",
   "低音增强": "Bass Boost",
   "电子": "Electronic",
+  "音质": "Audio",
+  "音质与 DSP": "Audio & DSP",
+  "实时频谱": "Live Spectrum",
+  "查看全屏频谱": "View Full Spectrum",
 };

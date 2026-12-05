@@ -74,7 +74,7 @@ extension _SonoraHomeVisMethods on _SonoraHomeState {
       contentPadding: EdgeInsets.zero,
       title: const Text("LMS 实时频谱"),
       subtitle: const Text(
-        "开启后音质卡显示实时频谱条；仅可视化，不影响码率直通。核心会自动重启。",
+        "核心加 -v 旁路导出；在「音质」页或播放器实时频谱入口查看。",
       ),
       value: _coreParams.visualization,
       onChanged: (value) async {

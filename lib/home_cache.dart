@@ -300,11 +300,21 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
               const SizedBox(height: 8),
               _lyricCacheSection(textStyle),
               const Divider(height: 26),
-              Text(tr("曲库元数据镜像"), style: SonoraType.displayOf(17)),
+              Row(
+                children: <Widget>[
+                  Text(tr("曲库元数据镜像"), style: SonoraType.displayOf(17)),
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    onPressed: _showCacheDialog,
+                    icon: const Icon(Icons.storage_outlined, size: 16),
+                    label: Text(tr("查看 / 清理")),
+                  ),
+                ],
+              ),
               const SizedBox(height: 6),
               const Text(
-                "按服务器保存专辑实体快照。服务器扫描未变化时直接本地命中，"
-                "有变化时自动对账更新；音频与歌词仍按各自缓存策略管理。",
+                "只存曲库元数据，不存封面与音频；7 天过期、8 MiB 上限、按最近使用回收。"
+                "按服务器保存专辑实体快照，扫描未变化时直接本地命中，有变化时自动对账更新。",
                 style: TextStyle(fontSize: 11, color: SonoraColors.text3),
               ),
               const SizedBox(height: 8),
