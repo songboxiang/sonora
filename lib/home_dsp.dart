@@ -4,6 +4,14 @@ part of "main.dart";
 // Kept in a part so main.dart stays below the split threshold.
 
 extension _SonoraHomeDspMethods on _SonoraHomeState {
+  /// The settings screen is a pushed route that rebuilds from _settingsRevision.
+  /// setState() alone only rebuilds the home route underneath it, so audio
+  /// controls must bump the revision to repaint immediately.
+  void _applySetting(void Function() mutate) {
+    setState(mutate);
+    _settingsRevision.value++;
+  }
+
   List<Widget> _dspSettingsWidgets() {
     return <Widget>[
       Center(

@@ -405,6 +405,26 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await settle(tester);
   });
 
+  testWidgets("音质页切换 EQ 后立即刷新，无需切页", (tester) async {
+    await pumpApp(tester);
+    await openSettingsViaMenu(tester, "音质");
+    expect(find.text("参数均衡器"), findsOneWidget);
+    expect(find.text("预设"), findsNothing);
+    await tester.ensureVisible(find.widgetWithText(SwitchListTile, "参数均衡器"));
+    await tester.tap(find.widgetWithText(SwitchListTile, "参数均衡器"));
+    await tester.pumpAndSettle();
+    expect(find.text("预设"), findsOneWidget);
+    expect(find.text("重置为平直"), findsOneWidget);
+    expect(find.text("Hz"), findsWidgets);
+
+    // Preset selection and reset must also repaint without a route change.
+    await tester.ensureVisible(find.text("重置为平直"));
+    await tester.tap(find.text("重置为平直"));
+    await tester.pumpAndSettle();
+    expect(find.text("重置为平直"), findsOneWidget);
+    await settle(tester);
+  });
+
   testWidgets("我的收藏数量只统计当前 LMS 收藏", (tester) async {
     seedFavoriteSettings("lms", "alpha");
     await pumpApp(tester);

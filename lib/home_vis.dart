@@ -78,7 +78,7 @@ extension _SonoraHomeVisMethods on _SonoraHomeState {
       ),
       value: _coreParams.visualization,
       onChanged: (value) async {
-        setState(
+        _applySetting(
           () => _coreParams = _coreParams.copyWith(visualization: value),
         );
         await _saveSettings();

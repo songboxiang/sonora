@@ -5393,7 +5393,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   _log("无法切换到输出设备 $value，已保留原设置");
                   return;
                 }
-                setState(() => _settings.navOutputDevice = value);
+                _applySetting(() => _settings.navOutputDevice = value);
                 await _saveSettings();
               },
             ),
@@ -5424,7 +5424,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               ],
               onChanged: (value) async {
                 if (value == null) return;
-                setState(() => _settings.navEngineSampleRate = value);
+                _applySetting(() => _settings.navEngineSampleRate = value);
                 _audio?.configureOutput(sampleRate: value);
                 await _saveSettings();
               },
@@ -5441,7 +5441,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
         value: _settings.navVisualization,
         onChanged: (value) async {
-          setState(() => _settings.navVisualization = value);
+          _applySetting(() => _settings.navVisualization = value);
           _audio?.setVisualization(value);
           if (!value) _spectrumBars.value = const <double>[];
           await _saveSettings();
@@ -5456,7 +5456,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
         value: _settings.navMatchSourceRate,
         onChanged: (value) async {
-          setState(() => _settings.navMatchSourceRate = value);
+          _applySetting(() => _settings.navMatchSourceRate = value);
           _audio?.configureOutput(matchSourceRate: value);
           await _saveSettings();
         },
@@ -5474,7 +5474,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Future<void> _scanNavDevices() async {
     final names = await _audio?.scanDevices() ?? <String>[];
     if (!mounted) return;
-    setState(() => _navDevices = List<String>.from(names));
+    _applySetting(() => _navDevices = List<String>.from(names));
     _log("扫描到 ${names.length} 个 Navidrome 输出设备");
   }
 

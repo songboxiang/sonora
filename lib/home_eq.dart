@@ -20,7 +20,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
         subtitle: Text(tr("10 段 PEQ，仅作用于 Navidrome 播放链路。")),
         value: _settings.eqEnabled,
         onChanged: (value) async {
-          setState(() => _settings.eqEnabled = value);
+          _applySetting(() => _settings.eqEnabled = value);
           _audio?.configureEq(enabled: value);
           await _saveSettings();
         },
@@ -49,7 +49,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
                   final preset = findEqPreset(value);
                   if (preset == null) return;
                   final bands = preset.bands();
-                  setState(() => _settings.eqBands = bands);
+                  _applySetting(() => _settings.eqBands = bands);
                   _audio?.configureEq(bands: bands);
                   await _saveSettings();
                 },
@@ -58,7 +58,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
             const SizedBox(width: 8),
             OutlinedButton(
               onPressed: () async {
-                setState(() => _settings.eqBypass = !_settings.eqBypass);
+                _applySetting(() => _settings.eqBypass = !_settings.eqBypass);
                 _audio?.configureEq(bypass: _settings.eqBypass);
                 await _saveSettings();
               },
@@ -84,7 +84,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
           child: TextButton.icon(
             onPressed: () async {
               final bands = flatEqBands();
-              setState(() => _settings.eqBands = bands);
+              _applySetting(() => _settings.eqBands = bands);
               _audio?.configureEq(bands: bands);
               await _saveSettings();
             },
@@ -137,7 +137,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
                 divisions: 48,
                 label: "$gain dB",
                 onChanged: (value) {
-                  setState(
+                  _applySetting(
                     () => _settings.eqBands[i] = band.copyWith(gainDb: value),
                   );
                   _audio?.configureEq(bands: _settings.eqBands);
