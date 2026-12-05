@@ -51,7 +51,7 @@ class _SpectrumPainter extends CustomPainter {
     for (var i = 0; i < count; i++) {
       final v = values[i].clamp(0.0, 1.0).toDouble();
       // A small floor keeps the display readable during quiet passages.
-      final h = (v * 0.88 + 0.04) * size.height;
+      final h = (v * 0.94 + 0.012) * size.height;
       final x = i * slot;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -70,4 +70,4 @@ class _SpectrumPainter extends CustomPainter {
 /// Collapse a raw FFT packet into the notifier consumed by [SpectrumBars].
 /// Exposed as a top-level helper so it can be tested without a widget.
 List<double> spectrumBarsFromFft(Float32List fft, int barCount) =>
-    fftToBars(fft, barCount);
+    fftToDisplayBars(fft, barCount);

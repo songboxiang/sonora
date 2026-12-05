@@ -109,3 +109,57 @@ int _logBin(int step, int steps, int bins) {
   final v = math.pow(bins - 1, step / steps);
   return v.round().clamp(1, bins - 1);
 }
+
+/// Convert FFT magnitudes into display bars on a dB scale.
+///
+/// Broadband music has very small per-bin linear magnitudes (often 0.001 to
+/// 0.03), which renders as a flat line on a 0..1 linear bar. Map -60..-12 dB
+/// to 0..1 instead, so quiet passages stay visible without a fixed gain that
+/// saturates on transients.
+List<double> fftToDisplayBars(
+  Float32List fft,
+  int barCount, {
+  double floorDb = -60,
+  double ceilingDb = -12,
+}) {
+  final bars = fftToBars(fft, barCount);
+  final span = ceilingDb - floorDb;
+  if (span <= 0) return bars;
+  for (var i = 0; i < bars.length; i++) {
+    final v = bars[i];
+    if (!v.isFinite || v <= 0) {
+      bars[i] = 0;
+      continue;
+    }
+    final db = 20 * math.log(v) / math.ln10;
+    bars[i] = ((db - floorDb) / span).clamp(0.0, 1.0).toDouble();
+  }
+  return bars;
+}
+
+/// Smooths bar values with a fast attack and slower release.
+/// Keeps the display lively without flickering between engine packets.
+class SpectrumSmoother {
+  SpectrumSmoother(this.barCount);
+
+  final int barCount;
+  List<double> _previous = const <double>[];
+
+  List<double> apply(List<double> current) {
+    if (current.isEmpty) {
+      _previous = const <double>[];
+      return current;
+    }
+    if (_previous.length != current.length) {
+      _previous = List<double>.filled(current.length, 0);
+    }
+    for (var i = 0; i < current.length; i++) {
+      final next = current[i];
+      final prev = _previous[i];
+      _previous[i] = next > prev
+          ? prev + (next - prev) * 0.55
+          : prev * 0.86 + next * 0.14;
+    }
+    return List<double>.from(_previous);
+  }
+}

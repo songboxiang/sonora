@@ -115,6 +115,9 @@ class _SpectrumPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final spectrumHeight = (MediaQuery.sizeOf(context).height - 210)
+        .clamp(260.0, 640.0)
+        .toDouble();
     return Scaffold(
       appBar: AppBar(
         leading: sonoraBackLeading(),
@@ -137,7 +140,7 @@ class _SpectrumPage extends StatelessWidget {
               child: ValueListenableBuilder<List<double>>(
                 valueListenable: bars,
                 builder: (context, values, _) => SizedBox(
-                  height: 260,
+                  height: spectrumHeight,
                   width: double.infinity,
                   child: values.isEmpty
                       ? Center(
@@ -152,7 +155,7 @@ class _SpectrumPage extends StatelessWidget {
                             ),
                           ),
                         )
-                      : SpectrumBars(bars: bars, height: 260),
+                      : SpectrumBars(bars: bars, height: spectrumHeight),
                 ),
               ),
             ),

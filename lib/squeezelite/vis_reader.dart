@@ -20,9 +20,10 @@ class LmsVisReader {
     this.barCount = 32,
     this.interval = const Duration(milliseconds: 50),
     this.onBars,
-  });
+  }) : _smoother = SpectrumSmoother(barCount);
 
   final String shmName;
+  final SpectrumSmoother _smoother;
   final int barCount;
   final Duration interval;
   final void Function(List<double>? bars)? onBars;
@@ -144,13 +145,9 @@ class LmsVisReader {
       }
 
       final fft = lmsSpectrum(mono);
-      // Fixed display gain only: normalized PCM peaks are modest after the
-      // Hann window, so lift them into the readable part of the bar range.
-      for (var i = 0; i < fft.length; i++) {
-        final lifted = fft[i] * 4.0;
-        fft[i] = lifted > 1 ? 1 : lifted;
-      }
-      onBars?.call(fftToBars(fft, barCount));
+      // Broadband music has tiny linear FFT magnitudes; a dB mapping makes
+      // quiet passages visible without a fixed gain that clips transients.
+      onBars?.call(_smoother.apply(fftToDisplayBars(fft, barCount)));
     } catch (_) {
       // Visualization is strictly best-effort; never surface a core failure.
       onBars?.call(null);

@@ -91,4 +91,30 @@ void main() {
       expect(bars.first, greaterThan(0.7));
     });
   });
+
+  group("FFT display scale", () {
+    test("quiet broadband magnitudes become visible bars", () {
+      final fft = Float32List(1024);
+      fft[64] = 0.005;
+      final bars = fftToDisplayBars(fft, 32);
+      expect(bars.any((v) => v > 0.2), isTrue);
+      expect(bars.every((v) => v >= 0 && v <= 1), isTrue);
+    });
+
+    test("silence stays flat and strong peaks saturate", () {
+      expect(fftToDisplayBars(Float32List(0), 8), everyElement(0.0));
+      final fft = Float32List(128);
+      fft[1] = 1.0;
+      expect(fftToDisplayBars(fft, 8).first, 1.0);
+    });
+
+    test("smoother attacks fast and releases slowly", () {
+      final smoother = SpectrumSmoother(2);
+      final up = smoother.apply(<double>[1, 0]);
+      expect(up[0], greaterThan(0.4));
+      final down = smoother.apply(<double>[0, 0]);
+      expect(down[0], greaterThan(up[0] * 0.5));
+      expect(down[0], lessThan(up[0]));
+    });
+  });
 }

@@ -317,6 +317,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   /// the spectrum never rebuilds the player tree.
   final ValueNotifier<List<double>> _spectrumBars =
       ValueNotifier<List<double>>(const <double>[]);
+  final SpectrumSmoother _navBarsSmoother = SpectrumSmoother(32);
   StreamSubscription<AudioVisualizationData>? _visualSub;
   List<String> _navDevices = const <String>[];
   bool _prefetching = false;
@@ -2702,7 +2703,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _visualSub ??= _audio!.visualizationStream.listen((packet) {
       final fft = packet.fftData;
       if (fft == null) return;
-      _spectrumBars.value = spectrumBarsFromFft(fft, 32);
+      _spectrumBars.value = _navBarsSmoother.apply(spectrumBarsFromFft(fft, 32));
     });
     if (!mounted) return;
     setState(() {
