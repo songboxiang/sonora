@@ -74,7 +74,7 @@ extension _SonoraHomeVisMethods on _SonoraHomeState {
       contentPadding: EdgeInsets.zero,
       title: const Text("LMS 实时频谱"),
       subtitle: const Text(
-        "通过 squeezelite -v 旁路读取 PCM，仅用于可视化；改变后需重启核心。",
+        "开启后音质卡显示实时频谱条；仅可视化，不影响码率直通。核心会自动重启。",
       ),
       value: _coreParams.visualization,
       onChanged: (value) async {

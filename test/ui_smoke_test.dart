@@ -387,7 +387,7 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     );
     expect(find.text("LMS 实时频谱"), findsOneWidget);
     expect(
-      find.text("通过 squeezelite -v 旁路读取 PCM，仅用于可视化；改变后需重启核心。"),
+      find.text("开启后音质卡显示实时频谱条；仅可视化，不影响码率直通。核心会自动重启。"),
       findsOneWidget,
     );
     await settle(tester);
@@ -426,7 +426,7 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await openSettingsViaMenu(tester, "服务器");
     expect(find.text("多房间同步播放"), findsOneWidget);
     expect(find.text("Navidrome 输出与音质"), findsOneWidget);
-    expect(find.text("频谱可视化"), findsOneWidget);
+    expect(find.text("Navidrome 实时频谱"), findsOneWidget);
     expect(find.text("按源采样率重建（实验）"), findsOneWidget);
     expect(find.textContaining("刷新"), findsWidgets);
     expect(find.textContaining("尚未连接 LMS 播放器"), findsWidgets);

@@ -5423,8 +5423,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       SwitchListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
-        title: const Text("频谱可视化"),
-        subtitle: const Text("开启后实时分析 FFT，关闭可省电。"),
+        title: const Text("Navidrome 实时频谱"),
+        subtitle: const Text(
+          "仅作用于当前 Navidrome 播放链路；开启后音质卡显示实时频谱条。",
+        ),
         value: _settings.navVisualization,
         onChanged: (value) async {
           setState(() => _settings.navVisualization = value);
@@ -5473,6 +5475,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       const SizedBox(height: 8),
       ..._serverListWidgets(),
       const Divider(),
+      _lmsVisSwitch(),
+      const Divider(),
       ..._serverDetailWidgets(),
       if (_busy) const LinearProgressIndicator(),
       const Divider(),
@@ -5493,8 +5497,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         "输出设备",
         _coreParams.deviceName.isEmpty ? "默认" : _coreParams.deviceName,
       ),
-      const SizedBox(height: 12),
-      _lmsVisSwitch(),
       ..._navAudioSettingsWidgets(),
       const SizedBox(height: 12),
       const Text(

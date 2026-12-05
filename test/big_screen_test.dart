@@ -143,6 +143,18 @@ void main() {
     expect(find.byKey(const Key("focus-stage")), findsNothing);
   });
 
+  testWidgets("专注模式文字完全位于封面右侧，不相互遮挡", (tester) async {
+    await pumpSubject(tester);
+    await tester.tap(find.byKey(const Key("big-screen-cover")));
+    await tester.pumpAndSettle();
+    final coverRight = tester
+        .getTopRight(find.byKey(const Key("big-screen-cover")))
+        .dx;
+    final titleLeft = tester.getTopLeft(find.text("测试曲目").first).dx;
+    expect(titleLeft, greaterThanOrEqualTo(coverRight));
+    expect(titleLeft - coverRight, greaterThanOrEqualTo(40.0));
+  });
+
   testWidgets("进入大屏时直接定位到当前歌词", (tester) async {
     await pumpSubject(tester, lyricCount: 30, activeLyricIndex: 12);
     expect(controller.offset, greaterThan(0));

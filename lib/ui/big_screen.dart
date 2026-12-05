@@ -399,13 +399,17 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
     );
   }
 
-  /// Editorial composition: artwork anchors the left, the title breaks across
+  /// Editorial composition: artwork anchors the left, the title sits clear of
   /// its edge, and a vertical rail gives the room a distinct silhouette. This
   /// deliberately shares no layout with the regular player stage.
   Widget _focusWide(double width, double height) {
     final side = (height * 0.60).clamp(280.0, 520.0);
     final left = (width * 0.07).clamp(40.0, 120.0);
     final top = ((height - side) / 2 - 12).clamp(44.0, 160.0);
+    // _focusCover centers the artwork inside a side+80 glow box, so the
+    // visible cover spans [left + 40, left + 40 + side]. Keep all text to the
+    // right of that edge with a fixed gutter; never overlap the artwork.
+    final textLeft = left + side + 88.0;
     final title = widget.title.isEmpty ? "未播放" : widget.title;
     final active = widget.activeLyricIndex;
     final hasLyric = widget.lyricsVisible &&
@@ -418,9 +422,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       children: <Widget>[
         Positioned(left: left, top: top, child: _focusCover(side)),
         Positioned(
-          left: left + side * 0.52,
-          top: top + side * 0.46,
-          width: (width - left - side * 0.52 - 150).clamp(320.0, 760.0),
+          left: textLeft,
+          top: top + side * 0.26,
+          width: (width - textLeft - 120).clamp(280.0, 760.0),
           child: IgnorePointer(
             ignoring: true,
             child: Column(
