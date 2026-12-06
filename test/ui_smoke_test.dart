@@ -413,8 +413,20 @@ void main() {
     expect(find.text("+12"), findsOneWidget);
     expect(find.text("-12"), findsOneWidget);
 
+    // Regression: a CustomPaint without tight constraints collapses inside a
+    // Row, leaving an empty board. Every fader must have real size and react.
+    final fader = find.byKey(const ValueKey<int>(0));
+    expect(fader, findsOneWidget);
+    final faderBox = tester.renderObject<RenderBox>(fader);
+    expect(faderBox.size.width, greaterThan(40));
+    expect(faderBox.size.height, greaterThan(200));
+    final center = tester.getCenter(fader);
+    await tester.tapAt(Offset(center.dx, center.dy - 100));
+    await tester.pumpAndSettle();
+    expect(find.text("+8.25"), findsOneWidget);
+
     // Choosing a preset repaints the numeric readouts in place.
-    await tester.tap(find.text("平直").first);
+    await tester.tap(find.text("自定义").first);
     await tester.pumpAndSettle();
     await tester.tap(find.text("低音增强").last);
     await tester.pumpAndSettle();

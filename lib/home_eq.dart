@@ -353,6 +353,7 @@ class _EqStudioPageState extends State<_EqStudioPage> {
                   children: <Widget>[
                     for (var i = 0; i < _bands.length; i++)
                       _EqFader(
+                        key: ValueKey<int>(i),
                         gainDb: _bands[i].gainDb,
                         onDy: (dy) => _setGain(i, _dbForY(dy)),
                         onCommit: widget.onCommit,
@@ -425,6 +426,7 @@ class _EqGridPainter extends CustomPainter {
 
 class _EqFader extends StatelessWidget {
   const _EqFader({
+    super.key,
     required this.gainDb,
     required this.onDy,
     required this.onCommit,
@@ -443,7 +445,13 @@ class _EqFader extends StatelessWidget {
       onVerticalDragEnd: (_) => onCommit(),
       onTapDown: (details) => onDy(details.localPosition.dy),
       onTapUp: (_) => onCommit(),
-      child: CustomPaint(painter: _EqFaderPainter(gainDb: gainDb)),
+      // CustomPaint has no child, so it needs explicit tight constraints from
+      // the Row; otherwise it collapses to zero width and nothing is drawn.
+      child: SizedBox(
+        width: _eqBandWidth,
+        height: _eqFaderHeight,
+        child: CustomPaint(painter: _EqFaderPainter(gainDb: gainDb)),
+      ),
     );
   }
 }
