@@ -74,6 +74,17 @@ void main() {
     expect(mainSource.after("final target = _navidromeTarget();"), contains('"未连接 · 凭证不完整"'));
     expect(mainSource.after("曲库加载失败"), contains('"未连接 · 曲库加载失败"'));
   });
+
+  test("visualization toggle and core lifecycle cannot overlap", () {
+    final vis = File("lib/home_vis.dart").readAsStringSync();
+    final runner = File("lib/squeezelite/core_runner.dart").readAsStringSync();
+    expect(vis, contains("if (_coreBusy) return;"));
+    expect(vis, contains("await _withCoreTransition"));
+    expect(mainSource, contains("Future<void> _startCore(LmsTarget target) =>"));
+    expect(mainSource, contains("Future<void> _stopCore() =>"));
+    expect(mainSource, contains("await _coreTransition;"));
+    expect(runner, contains("visualization: visualization,"));
+  });
 }
 
 extension _After on String {

@@ -245,6 +245,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   LmsTarget? _target;
   CoreRunner? _runner;
   LmsVisReader? _lmsVis;
+  /// Serializes every core lifecycle step. Rapid visualization toggles
+  /// used to interleave two restarts and leave two squeezelite processes
+  /// playing the same LMS track out of sync.
+  Future<void> _coreTransition = Future<void>.value();
+  bool _coreBusy = false;
   Timer? _timer;
   String? _playerId;
   /// LMS multi-room sync state.
@@ -2354,10 +2359,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           const Duration(seconds: 25),
           onTimeout: () => _log("连接 LMS 超时，先展示已缓存曲库"),
         );
+        // _connect launches the core in the background. Wait for that
+        // serialized lifecycle step before attaching the vis reader.
+        await _coreTransition;
         await _loadLmsAlbums();
         // Attach even when the core survived the switch: _startCore returns
         // early in that case and used to leave the spectrum reader detached.
-        _startLmsVis(CoreRunner.resolveMac(null));
+        _startLmsVis(CoreRunner.resolveMac(null), force: true);
       } else {
         await _loadAlbums();
       }
@@ -2495,7 +2503,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _startCore(LmsTarget target) async {
+  Future<void> _startCore(LmsTarget target) =>
+      _withCoreTransition(() => _startCoreUnlocked(target));
+
+  Future<void> _startCoreUnlocked(LmsTarget target) async {
     if (_runner != null) {
       _log("核心已在运行，跳过重复启动");
       // A core can survive a library switch while the visualization reader
@@ -2522,7 +2533,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _log(
         "核心已自动拉起 pid=${p.pid}（设备 ${_coreParams.device.isEmpty ? '默认' : _coreParams.device}）",
       );
-      _startLmsVis(CoreRunner.resolveMac(null));
+      _startLmsVis(CoreRunner.resolveMac(null), force: true);
       await _saveSettings();
 
       final before = await lmsPlayerCount(
@@ -2568,7 +2579,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _stopCore() async {
+  Future<void> _stopCore() => _withCoreTransition(_stopCoreUnlocked);
+
+  Future<void> _stopCoreUnlocked() async {
     _timer?.cancel();
     _timer = null;
     _stopLmsVis();

@@ -6,11 +6,36 @@ part of "main.dart";
 /// reader is pure observation: changing this switch only adds/removes
 /// squeezelite's `-v` flag and never touches bit-perfect output parameters.
 extension _SonoraHomeVisMethods on _SonoraHomeState {
-  void _startLmsVis(String mac) {
+  /// All core starts/stops go through one queue. Two rapid taps on the
+  /// visualization switch used to interleave and start two cores, giving
+  /// two unsynchronized audio tracks on the same output device.
+  Future<void> _withCoreTransition(Future<void> Function() action) async {
+    final previous = _coreTransition;
+    final done = Completer<void>();
+    _coreTransition = done.future;
+    try {
+      await previous;
+      if (!mounted) return;
+      setState(() => _coreBusy = true);
+      _settingsRevision.value++;
+      await action();
+    } catch (e) {
+      _log("核心操作失败 ${e.toString().split('\\n').first}");
+    } finally {
+      if (mounted) {
+        setState(() => _coreBusy = false);
+        _settingsRevision.value++;
+      }
+      if (!done.isCompleted) done.complete();
+    }
+  }
+
+  void _startLmsVis(String mac, {bool force = false}) {
     final shmName = CoreRunner.visShmName(mac);
-    // Idempotent: switching libraries may re-enter here while the reader is
-    // already attached. Restarting it would blank the bars for a beat.
-    if (_lmsVis != null && _lmsVis!.shmName == shmName) return;
+    // Idempotent for ordinary re-entry. After a core restart force a fresh
+    // reader: the old mapping can stay attached to a stale shm segment
+    // whose updated stamp never moves, leaving the spectrum blank.
+    if (!force && _lmsVis != null && _lmsVis!.shmName == shmName) return;
     _lmsVis?.stop();
     _lmsVis = null;
     if (!_coreParams.visualization) {
@@ -81,18 +106,24 @@ extension _SonoraHomeVisMethods on _SonoraHomeState {
         tr("核心加 -v 旁路导出；在「音质」页或播放器实时频谱入口查看。"),
       ),
       value: _coreParams.visualization,
-      onChanged: (value) async {
-        _applySetting(
-          () => _coreParams = _coreParams.copyWith(visualization: value),
-        );
-        await _saveSettings();
-        if (!value) _stopLmsVis();
-        final target = _target;
-        if (_runner != null && _activeLibrary == "lms" && target != null) {
-          await _stopCore();
-          await _startCore(target);
-        }
-      },
+      onChanged: _coreBusy
+          ? null
+          : (value) async {
+              if (_coreBusy) return;
+              _applySetting(
+                () => _coreParams = _coreParams.copyWith(visualization: value),
+              );
+              await _saveSettings();
+              if (!value) _stopLmsVis();
+              final target = _target;
+              if (_activeLibrary == "lms" && target != null) {
+                await _withCoreTransition(() async {
+                  await _stopCoreUnlocked();
+                  await _startCoreUnlocked(target);
+                  _startLmsVis(CoreRunner.resolveMac(null), force: true);
+                });
+              }
+            },
     );
   }
 }

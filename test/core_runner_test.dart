@@ -136,5 +136,20 @@ void main() {
         "/squeezelite-02:aa:bb:cc:dd:ee",
       );
     });
+
+    test("visualization 开关在两条参数路径都生成 -v", () {
+      expect(
+        CoreRunner.buildArgs(lmsHost: "lms", visualization: true),
+        contains("-v"),
+      );
+      expect(
+        buildCoreArgs(
+          params: const CoreParams(),
+          lmsHost: "lms",
+          visualization: true,
+        ),
+        contains("-v"),
+      );
+    });
   });
 }

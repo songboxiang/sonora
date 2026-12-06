@@ -250,7 +250,7 @@ List<String> buildCoreArgs({
     );
   }
   if (mac.trim().isNotEmpty) args.addAll(<String>["-m", mac.trim()]);
-  if (params.visualization) args.add("-v");
+  if (params.visualization || visualization) args.add("-v");
   return args;
 }
 

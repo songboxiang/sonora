@@ -211,6 +211,7 @@ class CoreRunner {
       device: device,
       mac: effectiveMac,
       params: params,
+      visualization: visualization,
     );
     await _cleanupStaleCores(corePath);
     _log("启动 $corePath ${args.join(" ")}");
