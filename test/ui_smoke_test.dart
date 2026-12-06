@@ -256,7 +256,7 @@ void main() {
     await settle(tester);
   });
 
-testWidgets("自建歌单入口可打开歌单页", (tester) async {
+  testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await pumpApp(tester);
     expect(find.byTooltip("自建歌单"), findsOneWidget);
     await tester.tap(find.byTooltip("自建歌单"));
@@ -305,7 +305,6 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     expect(tester.getSize(panel).width, lessThanOrEqualTo(420));
     await settle(tester);
   });
-
 
   void seedFavoriteSettings(String library, String serverId) {
     final settings = AppSettings(
@@ -386,42 +385,40 @@ testWidgets("自建歌单入口可打开歌单页", (tester) async {
     await openSettingsViaMenu(tester, "音质");
     expect(find.text("音质与 DSP"), findsOneWidget);
     expect(find.text("参数均衡器"), findsOneWidget);
+    expect(find.text("10 段 PEQ，仅作用于 Navidrome 播放链路。"), findsOneWidget);
     expect(
-      find.text("10 段 PEQ，仅作用于 Navidrome 播放链路。"),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        "LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ；频谱可由 -v 旁路读取。",
-      ),
+      find.text("LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ；频谱可由 -v 旁路读取。"),
       findsOneWidget,
     );
     expect(find.text("LMS 实时频谱"), findsOneWidget);
-    expect(
-      find.text("核心加 -v 旁路导出；在「音质」页或播放器实时频谱入口查看。"),
-      findsOneWidget,
-    );
+    expect(find.text("核心加 -v 旁路导出；在「音质」页或播放器实时频谱入口查看。"), findsOneWidget);
     expect(find.text("查看全屏频谱"), findsWidgets);
     await settle(tester);
   });
 
-  testWidgets("音质页切换 EQ 后立即刷新，无需切页", (tester) async {
+  testWidgets("EQ 调音台独立页提供长推子、刻度与预设", (tester) async {
     await pumpApp(tester);
     await openSettingsViaMenu(tester, "音质");
     expect(find.text("参数均衡器"), findsOneWidget);
     expect(find.text("预设"), findsNothing);
-    await tester.ensureVisible(find.widgetWithText(SwitchListTile, "参数均衡器"));
-    await tester.tap(find.widgetWithText(SwitchListTile, "参数均衡器"));
-    await tester.pumpAndSettle();
-    expect(find.text("预设"), findsOneWidget);
-    expect(find.text("重置为平直"), findsOneWidget);
-    expect(find.text("Hz"), findsWidgets);
 
-    // Preset selection and reset must also repaint without a route change.
-    await tester.ensureVisible(find.text("重置为平直"));
-    await tester.tap(find.text("重置为平直"));
+    final entry = find.widgetWithText(OutlinedButton, "打开 EQ 调音台");
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
     await tester.pumpAndSettle();
-    expect(find.text("重置为平直"), findsOneWidget);
+    expect(find.text("均衡器调音台"), findsOneWidget);
+    expect(find.text("预设"), findsOneWidget);
+    expect(find.text("重置"), findsOneWidget);
+    expect(find.text("Hz"), findsWidgets);
+    expect(find.text("+12"), findsOneWidget);
+    expect(find.text("-12"), findsOneWidget);
+
+    // Choosing a preset repaints the numeric readouts in place.
+    await tester.tap(find.text("平直").first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("低音增强").last);
+    await tester.pumpAndSettle();
+    expect(find.text("+5.00"), findsOneWidget);
     await settle(tester);
   });
 

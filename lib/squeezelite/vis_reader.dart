@@ -147,7 +147,9 @@ class LmsVisReader {
       final fft = lmsSpectrum(mono);
       // Broadband music has tiny linear FFT magnitudes; a dB mapping makes
       // quiet passages visible without a fixed gain that clips transients.
-      onBars?.call(_smoother.apply(fftToDisplayBars(fft, barCount)));
+      onBars?.call(
+        _smoother.apply(shapeDisplayBars(fftToDisplayBars(fft, barCount))),
+      );
     } catch (_) {
       // Visualization is strictly best-effort; never surface a core failure.
       onBars?.call(null);
@@ -156,8 +158,10 @@ class LmsVisReader {
 
   static int _wrap(int value, int size) => ((value % size) + size) % size;
 
-  static Pointer<T> _at<T extends NativeType>(Pointer<Uint8> base, int offset) =>
-      Pointer<T>.fromAddress(base.address + offset);
+  static Pointer<T> _at<T extends NativeType>(
+    Pointer<Uint8> base,
+    int offset,
+  ) => Pointer<T>.fromAddress(base.address + offset);
 }
 
 // Newer Dart FFI separates native signatures (typed integers) from the Dart
@@ -203,8 +207,12 @@ class _Native {
     mmap = lib.lookupFunction<_MmapNative, _MmapDart>("mmap");
     munmap = lib.lookupFunction<_MunmapNative, _MunmapDart>("munmap");
     closeFd = lib.lookupFunction<_CloseNative, _CloseDart>("close");
-    rdlock = lib.lookupFunction<_LockNative, _LockDart>("pthread_rwlock_rdlock");
-    unlock = lib.lookupFunction<_LockNative, _LockDart>("pthread_rwlock_unlock");
+    rdlock = lib.lookupFunction<_LockNative, _LockDart>(
+      "pthread_rwlock_rdlock",
+    );
+    unlock = lib.lookupFunction<_LockNative, _LockDart>(
+      "pthread_rwlock_unlock",
+    );
     _loaded = true;
   }
 }

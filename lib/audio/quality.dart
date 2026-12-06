@@ -145,6 +145,48 @@ List<double> fftToDisplayBars(
 List<double> normalizedFftToBars(Float32List fft, int barCount) =>
     fftToBars(fft, barCount);
 
+/// Display-only shaping applied after a path has produced 0..1 bars.
+///
+/// FFT energy is naturally bass-heavy, so the first bars used to sit close to
+/// full scale on ordinary tracks. A mild tilt trims only the low end and a
+/// soft ceiling leaves headroom on transients; both are deliberately gentle
+/// so mid/high motion stays as lively as before. Audio is never touched.
+List<double> shapeDisplayBars(
+  List<double> bars, {
+  double bassTrim = 0.78,
+  double softCeiling = 0.18,
+}) {
+  final shaped = List<double>.filled(bars.length, 0.0);
+  // Reach full trim by roughly the first fifth of the log frequency axis.
+  final tiltSpan = math.max(1.0, bars.length * 0.22);
+  for (var i = 0; i < bars.length; i++) {
+    final v = bars[i];
+    if (!v.isFinite || v <= 0) continue;
+    final t = math.min(1.0, i / tiltSpan);
+    final tilted = v * (bassTrim + (1 - bassTrim) * t);
+    shaped[i] = (tilted / (1 + softCeiling * tilted)).clamp(0.0, 1.0);
+  }
+  return shaped;
+}
+
+/// Approximate bar position of a frequency on the analyser's log axis.
+///
+/// Used only for the visual tick labels on the full-screen spectrum. The
+/// real FFT window differs slightly between the two playback chains, so the
+/// axis is labelled as approximate in the UI.
+double spectrumPositionForFrequency(
+  double frequency,
+  int barCount, {
+  double minHz = 40,
+  double maxHz = 20000,
+}) {
+  if (barCount < 1 || frequency <= 0 || minHz <= 0 || maxHz <= minHz) {
+    return 0;
+  }
+  final f = frequency.clamp(minHz, maxHz).toDouble();
+  return barCount * math.log(f / minHz) / math.log(maxHz / minHz);
+}
+
 /// Smooths bar values with a fast attack and slower release.
 /// Keeps the display lively without flickering between engine packets.
 class SpectrumSmoother {

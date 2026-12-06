@@ -218,4 +218,7 @@ const Map<String, String> enStrings = <String, String>{
   "音质与 DSP": "Audio & DSP",
   "实时频谱": "Live Spectrum",
   "查看全屏频谱": "View Full Spectrum",
+  "打开 EQ 调音台": "Open EQ Console",
+  "均衡器调音台": "EQ Console",
+  "10 段图形均衡器": "10-Band Graphic EQ",
 };

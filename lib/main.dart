@@ -2865,7 +2865,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Future<void> _ensureNavHost() async {
     final server = _activeServer;
     if (server == null) return;
-    if (_navResolvedServerId == server.id && _navResolvedHost.isNotEmpty) return;
+    if (_navResolvedServerId == server.id && _navResolvedHost.isNotEmpty) {
+      return;
+    }
     final wan = server.externalHost.trim();
     final hosts = <String>[
       if (server.host.trim().isNotEmpty) server.host.trim(),
@@ -5461,7 +5463,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           await _saveSettings();
         },
       ),
-      ..._eqSettingsWidgets(),
+      ..._eqSummaryWidgets(),
       const Text(
         "Navidrome 经 SoLoud 走系统混音器，其他应用仍可发声；"
         "这不是 Audirvana 式设备独占。",

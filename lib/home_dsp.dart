@@ -75,9 +75,8 @@ extension _SonoraHomeDspMethods on _SonoraHomeState {
       ? _settings.navVisualization
       : _coreParams.visualization;
 
-  String get _spectrumLinkName => _source == "navidrome"
-      ? "Navidrome · SoLoud"
-      : "LMS · squeezelite 旁路";
+  String get _spectrumLinkName =>
+      _source == "navidrome" ? "Navidrome · SoLoud" : "LMS · squeezelite 旁路";
 
   void _openSpectrumScreen() {
     Navigator.of(context).push(
@@ -164,13 +163,19 @@ class _SpectrumPage extends StatelessWidget {
                             ),
                           ),
                         )
-                      : SpectrumBars(bars: bars, height: spectrumHeight),
+                      : SpectrumBars(
+                          bars: bars,
+                          height: spectrumHeight,
+                          showScale: true,
+                          showResponseCurve: true,
+                        ),
                 ),
               ),
             ),
             const SizedBox(height: 12),
             const Text(
-              "LMS 走 squeezelite -v 旁路共享内存；Navidrome 走 SoLoud FFT。"
+              "琥珀曲线是频响包络，底部刻度为近似频率（40 Hz–20 kHz 对数轴）。"
+              "LMS 走 squeezelite -v 旁路共享内存；Navidrome 走 SoLoud FFT，"
               "两者都是 16-bit 可视化副本，不影响音频输出与码率直通。",
               style: TextStyle(fontSize: 11, color: SonoraColors.text3),
             ),

@@ -17,24 +17,15 @@ void main() {
     test("rate match requires a known source rate", () {
       const info = NavOutputInfo(engineSampleRate: 96000);
       expect(info.matchesSource(null), isFalse);
-      expect(
-        info.matchesSource(const AudioInfo(sampleRate: 96000)),
-        isTrue,
-      );
-      expect(
-        info.matchesSource(const AudioInfo(sampleRate: 44100)),
-        isFalse,
-      );
+      expect(info.matchesSource(const AudioInfo(sampleRate: 96000)), isTrue);
+      expect(info.matchesSource(const AudioInfo(sampleRate: 44100)), isFalse);
     });
 
     test("mismatch is only reported when both rates are known", () {
       const info = NavOutputInfo(engineSampleRate: 48000);
       expect(navRateMismatch(info, null), isFalse);
       expect(navRateMismatch(info, const AudioInfo()), isFalse);
-      expect(
-        navRateMismatch(info, const AudioInfo(sampleRate: 44100)),
-        isTrue,
-      );
+      expect(navRateMismatch(info, const AudioInfo(sampleRate: 44100)), isTrue);
     });
 
     test("quality rows follow the signal path and state the boundary", () {
@@ -116,6 +107,38 @@ void main() {
       final bars = normalizedFftToBars(fft, 32);
       expect(bars.any((v) => v >= 0.4 && v <= 0.6), isTrue);
       expect(bars.every((v) => v < 1.0), isTrue);
+    });
+
+    test("display shaping leaves headroom and trims the bass end", () {
+      final shaped = shapeDisplayBars(<double>[1, 1, 1, 1, 1, 1, 1, 1]);
+      expect(shaped.first, lessThan(0.75));
+      expect(shaped.last, lessThan(0.9));
+      expect(shaped.every((v) => v >= 0 && v < 1), isTrue);
+      // Mid-level motion stays close to the original value.
+      final mid = shapeDisplayBars(<double>[
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+      ]);
+      expect(mid.last, greaterThan(0.44));
+      expect(mid.last, lessThan(0.5));
+    });
+
+    test("log frequency tick positions are ordered and clamped", () {
+      final positions = <double>[
+        for (final f in <double>[100, 500, 1000, 5000, 10000])
+          spectrumPositionForFrequency(f, 32),
+      ];
+      for (var i = 1; i < positions.length; i++) {
+        expect(positions[i], greaterThan(positions[i - 1]));
+      }
+      expect(spectrumPositionForFrequency(20, 32), 0);
+      expect(spectrumPositionForFrequency(30000, 32), 32);
     });
 
     test("smoother attacks fast and releases slowly", () {

@@ -21,11 +21,18 @@ class SpectrumBars extends StatefulWidget {
     required this.bars,
     this.height = 52,
     this.barCount = 32,
+    this.showScale = false,
+    this.showResponseCurve = false,
   });
 
   final ValueNotifier<List<double>> bars;
   final double height;
   final int barCount;
+
+  /// Frequency ticks and the faint response envelope are only drawn on the
+  /// full-screen view; the small player spectrum stays uncluttered.
+  final bool showScale;
+  final bool showResponseCurve;
 
   @override
   State<SpectrumBars> createState() => _SpectrumBarsState();
@@ -85,17 +92,21 @@ class _SpectrumBarsState extends State<SpectrumBars>
     _display
       ..clear()
       ..addAll(List<double>.filled(n, 0));
-    _peaks..clear()..addAll(List<double>.filled(n, 0));
-    _peakHold..clear()..addAll(List<double>.filled(n, 0));
-    _peakVelocity..clear()..addAll(List<double>.filled(n, 0));
+    _peaks
+      ..clear()
+      ..addAll(List<double>.filled(n, 0));
+    _peakHold
+      ..clear()
+      ..addAll(List<double>.filled(n, 0));
+    _peakVelocity
+      ..clear()
+      ..addAll(List<double>.filled(n, 0));
   }
 
   void _onTick(Duration elapsed) {
     final dt = _last == Duration.zero
         ? 1 / 60
-        : ((elapsed - _last).inMicroseconds / 1e6)
-            .clamp(0.001, 0.1)
-            .toDouble();
+        : ((elapsed - _last).inMicroseconds / 1e6).clamp(0.001, 0.1).toDouble();
     _last = elapsed;
     var active = false;
     for (var i = 0; i < _display.length; i++) {
@@ -142,7 +153,12 @@ class _SpectrumBarsState extends State<SpectrumBars>
       child: ValueListenableBuilder<int>(
         valueListenable: _frame,
         builder: (context, _, __) => CustomPaint(
-          painter: _SpectrumPainter(display: _display, peaks: _peaks),
+          painter: _SpectrumPainter(
+            display: _display,
+            peaks: _peaks,
+            showScale: widget.showScale,
+            showResponseCurve: widget.showResponseCurve,
+          ),
         ),
       ),
     );
@@ -150,10 +166,25 @@ class _SpectrumBarsState extends State<SpectrumBars>
 }
 
 class _SpectrumPainter extends CustomPainter {
-  _SpectrumPainter({required this.display, required this.peaks});
+  _SpectrumPainter({
+    required this.display,
+    required this.peaks,
+    this.showScale = false,
+    this.showResponseCurve = false,
+  });
 
   final List<double> display;
   final List<double> peaks;
+  final bool showScale;
+  final bool showResponseCurve;
+
+  static const List<double> _tickFrequencies = <double>[
+    100,
+    500,
+    1000,
+    5000,
+    10000,
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -164,16 +195,21 @@ class _SpectrumPainter extends CustomPainter {
     final barWidth = (slot - gap).clamp(1.5, 16.0);
     final radius = Radius.circular(math.min(barWidth / 2, 2.6));
     final showReflection = size.height >= 140;
-    // On tall hosts the reflection lives in the bottom 12%; the bars take
-    // the rest. On small cards every pixel goes to the bars.
-    final bodyH = showReflection ? size.height * 0.88 : size.height;
+    // Ticks take a thin strip at the bottom. On small cards every pixel goes
+    // to the bars; on the full-screen host the reflection shares what is left.
+    final scaleH = showScale ? 20.0 : 0.0;
+    final bodyH = (showReflection ? size.height * 0.88 : size.height) - scaleH;
     const floor = 0.01;
     final capRadius = Radius.circular(math.min(barWidth / 2, 1.2));
+    final heights = List<double>.filled(count, 0.0);
+    final centers = List<double>.filled(count, 0.0);
 
     for (var i = 0; i < count; i++) {
       final v = display[i].clamp(0.0, 1.0).toDouble();
       final h = math.max((v * 0.99 + floor) * bodyH, floor * bodyH + 1);
       final x = i * slot + gap / 2;
+      heights[i] = h;
+      centers[i] = x + barWidth / 2;
 
       // Amber gradient: dark ember at the base, lamp glow at the top.
       final rect = Rect.fromLTWH(x, bodyH - h, barWidth, h);
@@ -198,7 +234,7 @@ class _SpectrumPainter extends CustomPainter {
       );
 
       if (showReflection) {
-        final rh = math.min(h * 0.6, size.height - bodyH - 4);
+        final rh = math.min(h * 0.6, size.height - bodyH - scaleH - 4);
         if (rh > 2) {
           final rrect = Rect.fromLTWH(x, bodyH + 4, barWidth, rh);
           final rPaint = Paint()
@@ -214,6 +250,64 @@ class _SpectrumPainter extends CustomPainter {
         }
       }
     }
+
+    // A quiet envelope over the bar tops reads as a frequency-response
+    // contour without competing with the amber bars or the gold peak caps.
+    if (showResponseCurve && count >= 2) {
+      final curve = Path()..moveTo(centers.first, bodyH - heights.first);
+      for (var i = 1; i < count; i++) {
+        curve.quadraticBezierTo(
+          centers[i - 1],
+          bodyH - heights[i - 1],
+          (centers[i - 1] + centers[i]) / 2,
+          (bodyH - heights[i - 1] + bodyH - heights[i]) / 2,
+        );
+      }
+      curve.lineTo(centers.last, bodyH - heights.last);
+      canvas.drawPath(
+        curve,
+        Paint()
+          ..color = SonoraColors.gold.withValues(alpha: 0.32)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    if (showScale) {
+      final baseY = size.height - scaleH;
+      canvas.drawLine(
+        Offset(0, baseY + 0.5),
+        Offset(size.width, baseY + 0.5),
+        Paint()..color = SonoraColors.line,
+      );
+      final tickPaint = Paint()
+        ..color = SonoraColors.text3
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      final labelPainter = TextPainter(textDirection: TextDirection.ltr);
+      for (final frequency in _tickFrequencies) {
+        final pos = spectrumPositionForFrequency(frequency, count);
+        final x = (pos / count) * size.width;
+        canvas.drawLine(
+          Offset(x, bodyH + 2),
+          Offset(x, bodyH + 6),
+          tickPaint..strokeWidth = 1,
+        );
+        final label = frequency >= 1000
+            ? "${frequency.round() ~/ 1000}k"
+            : "${frequency.round()}";
+        labelPainter.text = TextSpan(
+          text: label,
+          style: const TextStyle(fontSize: 9, color: SonoraColors.text3),
+        );
+        labelPainter.layout();
+        final left = (x - labelPainter.width / 2)
+            .clamp(0.0, size.width - labelPainter.width)
+            .toDouble();
+        labelPainter.paint(canvas, Offset(left, baseY + 5));
+      }
+    }
   }
 
   @override
@@ -223,4 +317,4 @@ class _SpectrumPainter extends CustomPainter {
 /// Collapse a raw FFT packet into the notifier consumed by [SpectrumBars].
 /// Exposed as a top-level helper so it can be tested without a widget.
 List<double> spectrumBarsFromFft(Float32List fft, int barCount) =>
-    normalizedFftToBars(fft, barCount);
+    shapeDisplayBars(normalizedFftToBars(fft, barCount));
