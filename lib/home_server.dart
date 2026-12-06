@@ -15,7 +15,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       s ??= _activeServer;
     }
     final creds = s?.credsPath ?? "";
-    _navName.text = s?.name ?? "我的音乐服务器";
+    _navName.text = s?.name ?? tr("我的音乐服务器");
     _navHost.text = s?.host ?? "";
     _navExternalHost.text = s?.externalHost ?? "";
     _navUser.text = s?.user ?? "";
@@ -29,7 +29,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
     final key = _selectedServerKey;
     if (key == "lms" || key.isEmpty) return;
     final name = _navName.text.trim().isEmpty
-        ? "我的音乐服务器"
+        ? tr("我的音乐服务器")
         : _navName.text.trim();
     final host = _navHost.text.trim();
     final user = _navUser.text.trim();
@@ -154,9 +154,9 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       );
       final info = await probeLms(target, onError: (_) {});
       if (info.reachable) {
-        return "连接成功 · ${info.version.isEmpty ? "版本未知" : info.version}";
+        return "连接成功 · ${info.version.isEmpty ? tr("版本未知") : info.version}";
       }
-      return "连接失败 · ${info.error ?? "请检查地址与端口"}";
+      return "连接失败 · ${info.error ?? tr("请检查地址与端口")}";
     }
 
     var u = user.text.trim();
@@ -166,11 +166,11 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       u = c["user"] ?? c["lms_user"] ?? "";
       pw = c["password"] ?? c["pass"] ?? "";
     }
-    if (u.isEmpty || pw.isEmpty) return "凭证不完整，请填写账号密码或凭证路径";
+    if (u.isEmpty || pw.isEmpty) return tr("凭证不完整，请填写账号密码或凭证路径");
     final address = host.text.trim().isNotEmpty
         ? host.text.trim()
         : external.text.trim();
-    if (address.isEmpty) return "请先填写服务器地址";
+    if (address.isEmpty) return tr("请先填写服务器地址");
     final info = await probeNavidrome(
       NavidromeTarget(
         host: address,
@@ -183,9 +183,9 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       onError: (_) {},
     );
     if (info.reachable) {
-      return "连接成功 · ${info.version.isEmpty ? "版本未知" : info.version}";
+      return "连接成功 · ${info.version.isEmpty ? tr("版本未知") : info.version}";
     }
-    return "连接失败 · ${info.error ?? "请检查地址与账号"}";
+    return "连接失败 · ${info.error ?? tr("请检查地址与账号")}";
   }
 
   void _applyLmsToControllers(LmsServer server) {
@@ -217,7 +217,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
     // Never erase an existing address from an unloaded controller.
     if (host.isEmpty && old.host.isNotEmpty) return;
     final name = _lmsNameCtrl.text.trim().isEmpty
-        ? "我的 LMS 服务器"
+        ? tr("我的 LMS 服务器")
         : _lmsNameCtrl.text.trim();
     _settings.lmsServers[index] = old.copyWith(
       name: name,
@@ -262,7 +262,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
         : null;
 
     final nameCtrl = TextEditingController(
-      text: lms?.name ?? sub?.name ?? "我的音乐服务器",
+      text: lms?.name ?? sub?.name ?? tr("我的音乐服务器"),
     );
     final hostCtrl = TextEditingController(
       text: type == SonoraServerType.lms
@@ -297,7 +297,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       builder: (context) => AlertDialog(
         backgroundColor: SonoraColors.surface,
         title: Text(
-          "${editingId == null ? "添加" : "修改"}${serverTypeTitles[type] ?? "服务器"}",
+          "${editingId == null ? tr("添加") : tr("修改")}${serverTypeTitles[type] ?? tr("服务器")}",
           style: SonoraType.displayOf(17),
         ),
         content: SizedBox(
@@ -307,29 +307,29 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                _draftField("服务器名称", nameCtrl),
-                const SizedBox(height: 8),
+                _draftField(tr("服务器名称"), nameCtrl),
+                SizedBox(height: 8),
                 if (type == SonoraServerType.lms) ...<Widget>[
-                  _draftField("主机（IP 或域名）", hostCtrl),
-                  const SizedBox(height: 8),
-                  _draftField("JSON-RPC 端口", portCtrl),
-                  const SizedBox(height: 8),
-                  _draftField("slimproto 端口", slimCtrl),
-                  const SizedBox(height: 8),
+                  _draftField(tr("主机（IP 或域名）"), hostCtrl),
+                  SizedBox(height: 8),
+                  _draftField(tr("JSON-RPC 端口"), portCtrl),
+                  SizedBox(height: 8),
+                  _draftField(tr("slimproto 端口"), slimCtrl),
+                  SizedBox(height: 8),
                 ] else ...<Widget>[
-                  _draftField("内网地址（IP:端口）", hostCtrl),
-                  const SizedBox(height: 8),
-                  _draftField("外网地址（域名，可选）", externalCtrl),
-                  const SizedBox(height: 8),
+                  _draftField(tr("内网地址（IP:端口）"), hostCtrl),
+                  SizedBox(height: 8),
+                  _draftField(tr("外网地址（域名，可选）"), externalCtrl),
+                  SizedBox(height: 8),
                 ],
-                _draftField("账号", userCtrl),
-                const SizedBox(height: 8),
-                _draftField("密码", passCtrl, obscure: true),
-                const SizedBox(height: 8),
+                _draftField(tr("账号"), userCtrl),
+                SizedBox(height: 8),
+                _draftField(tr("密码"), passCtrl, obscure: true),
+                SizedBox(height: 8),
                 _draftField(
                   type == SonoraServerType.lms
-                      ? "旧配置路径（只读导入，可选）"
-                      : "凭证路径（账号密码为空时读取）",
+                      ? tr("旧配置路径（只读导入，可选）")
+                      : tr("凭证路径（账号密码为空时读取）"),
                   credsCtrl,
                 ),
                 const SizedBox(height: 10),
@@ -361,7 +361,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
                   ? null
                   : () async {
                       testing.value = true;
-                      status.value = "正在测试连接…";
+                      status.value = tr("正在测试连接…");
                       final text = await _testServerDraft(
                         type: type!,
                         name: nameCtrl,
@@ -395,7 +395,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
     if (type == SonoraServerType.lms) {
       final draft = LmsServer(
         id: id,
-        name: nameCtrl.text.trim().isEmpty ? "我的 LMS 服务器" : nameCtrl.text.trim(),
+        name: nameCtrl.text.trim().isEmpty ? tr("我的 LMS 服务器") : nameCtrl.text.trim(),
         host: hostCtrl.text.trim(),
         port: portCtrl.text.trim(),
         slimPort: slimCtrl.text.trim(),
@@ -422,12 +422,12 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       } else {
         await _switchLibrary("lms");
       }
-      _log("${editingId == null ? "添加" : "修改"} LMS 服务器：${draft.name}");
+      _log("${editingId == null ? tr("添加") : tr("修改")} LMS 服务器：${draft.name}");
     } else {
 
     final draft = OpenSubsonicServer(
       id: id,
-      name: nameCtrl.text.trim().isEmpty ? "我的音乐服务器" : nameCtrl.text.trim(),
+      name: nameCtrl.text.trim().isEmpty ? tr("我的音乐服务器") : nameCtrl.text.trim(),
       host: hostCtrl.text.trim(),
       externalHost: externalCtrl.text.trim(),
       user: userCtrl.text.trim(),
@@ -451,7 +451,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
     await _saveSettings();
     await _switchServer(id);
     _settingsRevision.value++;
-    _log("${editingId == null ? "添加" : "修改"} Subsonic REST 服务器：${draft.name}");
+    _log("${editingId == null ? tr("添加") : tr("修改")} Subsonic REST 服务器：${draft.name}");
     }
 
     for (final c in <TextEditingController>[
@@ -567,7 +567,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
     _syncActiveLmsFromControllers();
     _settings
       ..lmsName = _lmsNameCtrl.text.trim().isEmpty
-          ? "我的 LMS 服务器"
+          ? tr("我的 LMS 服务器")
           : _lmsNameCtrl.text.trim()
       ..lmsHost = _host.text.trim()
       ..lmsPort = _port.text.trim()

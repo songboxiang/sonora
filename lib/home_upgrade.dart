@@ -72,7 +72,7 @@ extension _SonoraHomeUpgradeMethods on _SonoraHomeState {
         : null;
     return DropdownButton<String>(
       value: valid,
-      hint: const Text("选择备份版本"),
+      hint: Text(tr("选择备份版本")),
       isExpanded: true,
       dropdownColor: SonoraColors.surface,
       style: const TextStyle(fontSize: 12, color: SonoraColors.text),

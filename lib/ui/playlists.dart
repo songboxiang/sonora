@@ -127,7 +127,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
   }
 
   Future<void> _create() async {
-    final name = await _askName(title: "新建歌单");
+    final name = await _askName(title: tr("新建歌单"));
     if (name == null || name.isEmpty) return;
     final id = await widget.createPlaylist(name);
     if (id.isEmpty) {
@@ -138,7 +138,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
   }
 
   Future<void> _rename(PlaylistInfo playlist) async {
-    final name = await _askName(title: "重命名歌单", initial: playlist.name);
+    final name = await _askName(title: tr("重命名歌单"), initial: playlist.name);
     if (name == null || name.isEmpty || name == playlist.name) return;
     final ok = await widget.renamePlaylist(playlist, name);
     _log(ok ? "歌单已重命名为 $name" : "重命名歌单失败");
@@ -344,7 +344,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                         ),
                       ),
                 icon: const Icon(Icons.play_arrow, size: 16),
-                label: Text("播放全部 (${_tracks.length})"),
+                label: Text(tr("播放全部 ({0})", [_tracks.length])),
               ),
             ],
           ),

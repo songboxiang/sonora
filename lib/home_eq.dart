@@ -27,7 +27,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
       Padding(
         padding: const EdgeInsets.only(left: 16, bottom: 6),
         child: Text(
-          "当前：${_eqStatusText()}",
+          tr("当前：{0}", [_eqStatusText()]),
           style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
         ),
       ),
@@ -178,12 +178,12 @@ class _EqStudioPageState extends State<_EqStudioPage> {
                   "上下拖动推子微调，每格 0.25 dB；左侧刻度与推子上的数值显示实际增益。",
                   style: TextStyle(fontSize: 12, color: SonoraColors.text3),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: Text(tr("参数均衡器")),
-                  subtitle: const Text("仅作用于 Navidrome 播放链路。"),
+                  subtitle: Text(tr("仅作用于 Navidrome 播放链路。")),
                   value: _enabled,
                   onChanged: (value) {
                     setState(() => _enabled = value);
@@ -192,7 +192,7 @@ class _EqStudioPageState extends State<_EqStudioPage> {
                 ),
                 Row(
                   children: <Widget>[
-                    const SizedBox(width: 64, child: Text("预设")),
+                    SizedBox(width: 64, child: Text(tr("预设"))),
                     Expanded(
                       child: DropdownButton<String>(
                         isExpanded: true,
@@ -221,16 +221,16 @@ class _EqStudioPageState extends State<_EqStudioPage> {
                       },
                       child: Text(_bypass ? tr("恢复 EQ") : tr("A/B 旁通")),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     OutlinedButton(
                       onPressed: () => _applyPreset("平直"),
-                      child: const Text("重置"),
+                      child: Text(tr("重置")),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Text(
-                  "当前：$_statusText",
+                  tr("当前：{0}", [_statusText]),
                   style: const TextStyle(
                     fontSize: 11,
                     color: SonoraColors.text2,

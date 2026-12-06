@@ -37,7 +37,7 @@ extension _SonoraHomeTransportMethods on _SonoraHomeState {
     }
     await _command(
       _status.isPlaying ? ["pause"] : ["play"],
-      _status.isPlaying ? "暂停" : "播放",
+      _status.isPlaying ? tr("暂停") : tr("播放"),
     );
   }
 

@@ -127,6 +127,29 @@ void main() {
     expect(url, isNot(contains("f=json")));
   });
 
+  test("cover url can request a larger image without losing auth", () {
+    const auth = SubsonicAuth(
+      user: "demo",
+      password: "secret",
+      salt: "salt123",
+    );
+    final small = coverArtUrl(
+      base: "http://192.168.199.2:4533",
+      auth: auth,
+      id: "c1",
+      size: 300,
+    );
+    final large = coverArtUrlWithSize(small, 900);
+    final query = Uri.parse(large).queryParameters;
+    expect(query["id"], "c1");
+    expect(query["size"], "900");
+    expect(query["t"], isNotEmpty);
+    expect(query["s"], "salt123");
+    expect(large, isNot(contains("secret")));
+    // Non-cover URLs stay untouched.
+    expect(coverArtUrlWithSize("http://x/cover", 900), "http://x/cover");
+  });
+
   test("search3 parses albums and songs with authenticated covers", () {
     const auth = SubsonicAuth(
       user: "demo",

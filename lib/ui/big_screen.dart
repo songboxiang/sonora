@@ -386,7 +386,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             color: SonoraColors.text3,
           ),
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         IconButton(
           key: const Key("focus-exit"),
           icon: const Icon(Icons.close, size: 18, color: SonoraColors.text2),
@@ -410,7 +410,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
     // visible cover spans [left + 40, left + 40 + side]. Keep all text to the
     // right of that edge with a fixed gutter; never overlap the artwork.
     final textLeft = left + side + 88.0;
-    final title = widget.title.isEmpty ? "未播放" : widget.title;
+    final title = widget.title.isEmpty ? tr("未播放") : widget.title;
     final active = widget.activeLyricIndex;
     final hasLyric = widget.lyricsVisible &&
         widget.lyrics.isNotEmpty &&
@@ -659,9 +659,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 _focusCover(side),
-                const SizedBox(height: 22),
+                SizedBox(height: 22),
                 Text(
-                  widget.title.isEmpty ? "未播放" : widget.title,
+                  widget.title.isEmpty ? tr("未播放") : widget.title,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -774,25 +774,25 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           ),
           const Spacer(),
           for (final toggle in widget.toggles) _topIcon(toggle),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           _topIcon(
             BigScreenToggle(
               icon: Icons.tune,
-              tooltip: _dockExpanded ? "收起控制" : "展开控制",
+              tooltip: _dockExpanded ? tr("收起控制") : tr("展开控制"),
               active: _dockExpanded,
               onTap: () => setState(() => _dockExpanded = !_dockExpanded),
             ),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: 6),
           _topIcon(
             BigScreenToggle(
               icon: _focus ? Icons.visibility : Icons.visibility_off,
-              tooltip: _focus ? "退出专注模式" : "专注模式",
+              tooltip: _focus ? "退出专注模式" : tr("专注模式"),
               active: _focus,
               onTap: () => _setFocus(!_focus),
             ),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: 6),
           _topIcon(
             BigScreenToggle(
               icon: Icons.close_fullscreen,
@@ -941,7 +941,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: compact ? 420 : 720),
           child: Text(
-            widget.title.isEmpty ? "未播放" : widget.title,
+            widget.title.isEmpty ? tr("未播放") : widget.title,
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -1081,8 +1081,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  const Text(
-                    "歌词",
+                  Text(
+                    tr("歌词"),
                     style: TextStyle(
                       fontSize: 12,
                       letterSpacing: 3.4,

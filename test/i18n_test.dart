@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:flutter_test/flutter_test.dart";
 import "package:sonora/core/l10n.dart";
 import "package:sonora/core/settings.dart";
@@ -55,6 +57,22 @@ void main() {
     expect(en.difference(ja), isEmpty);
     expect(en.difference(ko), isEmpty);
     expect(ja.difference(ko), isEmpty);
+  });
+
+  test("every literal tr key in the app has a translation", () {
+    // Guard against new UI copy being wired to tr() but forgotten in the
+    // language tables, which silently drops back to Chinese for en/ja/ko.
+    final used = <String>{};
+    final re = RegExp(r'tr\(\s*"((?:[^"\\]|\\.)*)"');
+    for (final entity in Directory("lib").listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith(".dart")) continue;
+      if (entity.path.replaceAll("\\", "/").contains("/l10n/")) continue;
+      final source = entity.readAsStringSync();
+      for (final match in re.allMatches(source)) {
+        used.add(match.group(1)!);
+      }
+    }
+    expect(used.difference(translatedKeys), isEmpty);
   });
 
   test("professional terms are not translated", () {

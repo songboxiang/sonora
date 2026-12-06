@@ -59,12 +59,12 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
   List<Widget> _generalWidgets() {
     return <Widget>[
       Text(tr("界面语言"), style: SonoraType.displayOf(17)),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       Text(
         tr("界面语言说明"),
         style: const TextStyle(fontSize: 12, color: SonoraColors.text2),
       ),
-      const SizedBox(height: 16),
+      SizedBox(height: 16),
       Row(
         children: <Widget>[
           Text(tr("界面语言"), style: SonoraType.displayOf(14)),
@@ -89,7 +89,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
           ),
         ],
       ),
-      const SizedBox(height: 10),
+      SizedBox(height: 10),
       Text(
         tr("语言切换后立即生效，无需重启应用。"),
         style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
@@ -128,7 +128,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
         );
     final content = <Widget>[
       Text(tr("使用手册"), style: SonoraType.displayOf(20)),
-      const SizedBox(height: 4),
+      SizedBox(height: 4),
       Text(tr("从连接服务器到日常播放的简明指南。"), style: body),
       const Divider(height: 28),
       section(tr("一、连接音乐服务器"), <String>[
@@ -219,7 +219,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                     ? "开启 · 后续 ${_settings.prefetchCount} 首"
                     : "关闭",
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               Text(tr("容量上限"), style: SonoraType.displayOf(14)),
               const SizedBox(height: 4),
               DropdownButton<int>(
@@ -238,7 +238,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                   unawaited(_applyCacheSettings());
                 },
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               Text(tr("过期周期"), style: SonoraType.displayOf(14)),
               const SizedBox(height: 4),
               DropdownButton<int>(
@@ -247,7 +247,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                     .map(
                       (v) => DropdownMenuItem<int>(
                         value: v,
-                        child: Text("$v 天"),
+                        child: Text(tr("{0} 天", [v])),
                       ),
                     )
                     .toList(),
@@ -257,7 +257,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                   unawaited(_applyCacheSettings());
                 },
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(tr("自动预缓存后续曲目"), style: SonoraType.displayOf(14)),
@@ -271,7 +271,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                   unawaited(_saveSettings());
                 },
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               Text(tr("预缓存数量"), style: SonoraType.displayOf(14)),
               const SizedBox(height: 4),
               DropdownButton<int>(
@@ -280,7 +280,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                     .map(
                       (v) => DropdownMenuItem<int>(
                         value: v,
-                        child: Text("$v 首"),
+                        child: Text(tr("{0} 首", [v])),
                       ),
                     )
                     .toList(),
@@ -297,7 +297,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                 "只在歌词区点「下载歌词」时保存；下次播放同一首歌直接使用，不再联网搜索。",
                 style: TextStyle(fontSize: 11, color: SonoraColors.text3),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               _lyricCacheSection(textStyle),
               const Divider(height: 26),
               Row(
@@ -345,7 +345,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                   snap.hasData ? librarySyncLabel(snap.data) : "统计中…",
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               ElevatedButton.icon(
                 onPressed: () => unawaited(_syncLibraryMirror()),
                 icon: const Icon(Icons.sync, size: 16),
@@ -360,7 +360,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                     icon: const Icon(Icons.delete_outline, size: 16),
                     label: Text(tr("清理当前服务器")),
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   OutlinedButton.icon(
                     onPressed: () => unawaited(_clearLibraryMirror()),
                     icon: const Icon(Icons.delete_sweep_outlined, size: 16),
@@ -368,7 +368,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: () => unawaited(_clearCacheNow()),
                 icon: const Icon(Icons.delete_sweep_outlined),
@@ -400,7 +400,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
           "$entries 首 · ${(bytes / 1024).toStringAsFixed(1)} KiB",
         ),
         _statusRow(tr("容量上限"), "${_settings.lyricCacheMaxMb} MB"),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Row(
           children: <Widget>[
             Text(tr("容量上限"), style: SonoraType.displayOf(14)),
@@ -429,7 +429,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         Text(
           "超出上限时按最近使用顺序淘汰最旧歌词；手动清理不可恢复。",
           style: textStyle,
@@ -442,10 +442,10 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
     lyricCache.clear();
     if (!mounted) return;
     setState(() {});
-    _log("已清理全部下载歌词");
+    _log(tr("已清理全部下载歌词"));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("已清理全部下载歌词"),
+      SnackBar(
+        content: Text(tr("已清理全部下载歌词")),
         duration: Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
       ),
@@ -470,8 +470,8 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
     if (_navidromeTarget() == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("请先配置并连接 Navidrome 服务器"),
+        SnackBar(
+          content: Text(tr("请先配置并连接 Navidrome 服务器")),
           duration: Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
@@ -513,7 +513,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
     _log("已清理 $removed 条曲库元数据镜像");
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text("已清理 $removed 条曲库元数据镜像"),
+        content: Text(tr("已清理 {0} 条曲库元数据镜像", [removed])),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
       ),
@@ -526,7 +526,7 @@ extension _SonoraHomeCacheMethods on _SonoraHomeState {
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text("已清理 $removed 个缓存文件"),
+        content: Text(tr("已清理 {0} 个缓存文件", [removed])),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
       ),

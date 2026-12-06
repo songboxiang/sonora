@@ -28,11 +28,11 @@ extension _SonoraHomeDspMethods on _SonoraHomeState {
               ),
               const Divider(height: 24),
               Text("LMS · squeezelite", style: SonoraType.displayOf(14)),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               _statusRow(tr("核心状态"), _coreStatus),
               _statusRow(
-                "输出设备",
-                _coreParams.deviceName.isEmpty ? "默认" : _coreParams.deviceName,
+                tr("输出设备"),
+                _coreParams.deviceName.isEmpty ? tr("默认") : _coreParams.deviceName,
               ),
               _lmsVisSwitch(),
               if (_coreParams.visualization) ...<Widget>[

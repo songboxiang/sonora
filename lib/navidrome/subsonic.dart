@@ -68,6 +68,19 @@ String coverArtUrl({
   return "$base/rest/getCoverArt?${Uri(queryParameters: q).query}";
 }
 
+/// Rebuild an existing cover-art URL with a different requested pixel size.
+/// Library rows load 300px art; the big screen and focus mode need a larger
+/// image or Flutter has to upscale a small bitmap and the cover looks soft.
+/// All original query parameters (id, auth token, salt, ...) are preserved.
+String coverArtUrlWithSize(String url, int size) {
+  if (url.isEmpty) return url;
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.queryParameters.containsKey("id")) return url;
+  final query = Map<String, String>.from(uri.queryParameters)
+    ..["size"] = size.clamp(1, 4096).toString();
+  return uri.replace(queryParameters: query).toString();
+}
+
 String _coverUrl(String base, SubsonicAuth? auth, String id, [int size = 300]) {
   if (id.isEmpty) return "";
   if (auth != null) {
