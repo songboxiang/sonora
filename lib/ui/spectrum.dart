@@ -53,9 +53,10 @@ class _SpectrumBarsState extends State<SpectrumBars>
   static const double _attackRate = 36;
   static const double _releaseRate = 11;
 
-  // A short hold, then gravity with a speed cap: the cap starts falling
-  // gently and accelerates, instead of stepping down at a fixed px/frame.
-  static const double _peakHoldTime = 0.16;
+  // Keep the gold tip fused to a rising bar a little longer, then let
+  // gravity take over with a speed cap: it separates and eases down
+  // instead of stepping at a fixed px/frame.
+  static const double _peakHoldTime = 0.34;
   static const double _peakGravity = 2.2;
   static const double _peakMaxSpeed = 0.9;
 
@@ -224,14 +225,24 @@ class _SpectrumPainter extends CustomPainter {
         ).createShader(rect);
       canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), barPaint);
 
-      // Peak cap: rises with the bar, holds briefly, then falls with gravity.
+      // Peak tip: fused with the amber column while the bar catches it;
+      // only once the bar falls away does it become a thin gold line that
+      // holds for a beat and then eases down under gravity.
       final p = peaks[i].clamp(0.0, 1.0).toDouble();
       final ph = math.max((p * 0.99 + floor) * bodyH, floor * bodyH + 1);
-      final capRect = Rect.fromLTWH(x, bodyH - ph - 3, barWidth, 2.2);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(capRect, capRadius),
-        Paint()..color = SonoraColors.gold.withValues(alpha: 0.85),
-      );
+      if (peakRidesBar(v, p)) {
+        final tipRect = Rect.fromLTWH(x, bodyH - h, barWidth, math.min(3.0, h));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(tipRect, capRadius),
+          Paint()..color = SonoraColors.gold.withValues(alpha: 0.95),
+        );
+      } else {
+        final capRect = Rect.fromLTWH(x, bodyH - ph - 2.5, barWidth, 1.8);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(capRect, capRadius),
+          Paint()..color = SonoraColors.gold.withValues(alpha: 0.82),
+        );
+      }
 
       if (showReflection) {
         final rh = math.min(h * 0.6, size.height - bodyH - scaleH - 4);
@@ -313,6 +324,10 @@ class _SpectrumPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SpectrumPainter oldDelegate) => true;
 }
+
+/// True while the gold peak tip still rides on top of its bar. Once the
+/// bar falls below the peak the tip detaches into a thin falling line.
+bool peakRidesBar(double display, double peak) => peak <= display + 0.002;
 
 /// Collapse a raw FFT packet into the notifier consumed by [SpectrumBars].
 /// Exposed as a top-level helper so it can be tested without a widget.
