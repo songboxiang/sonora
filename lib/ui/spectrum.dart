@@ -13,8 +13,8 @@ import "sonora_theme.dart";
 /// one-to-one. A ticker re-renders at display rate and interpolates every bar
 /// towards the latest packet with frame-rate-independent rates, so motion
 /// stays fluid whatever the data cadence. Styling follows the listening-room
-/// language: amber gradient bars, a VU-style peak cap that lingers and falls,
-/// and a faint fading reflection on tall hosts.
+/// language: amber gradient bars filling the host, and a VU-style peak cap
+/// that holds briefly then falls under gravity.
 class SpectrumBars extends StatefulWidget {
   const SpectrumBars({
     super.key,
@@ -38,14 +38,19 @@ class _SpectrumBarsState extends State<SpectrumBars>
   final List<double> _display = <double>[];
   final List<double> _peaks = <double>[];
   final List<double> _peakHold = <double>[];
+  final List<double> _peakVelocity = <double>[];
   final ValueNotifier<int> _frame = ValueNotifier<int>(0);
   Duration _last = Duration.zero;
 
   // Per-second interpolation rates, exponentiated so they hold at any fps.
   static const double _attackRate = 36;
   static const double _releaseRate = 11;
-  static const double _peakHoldTime = 0.35;
-  static const double _peakFall = 1.5;
+
+  // A short hold, then gravity with a speed cap: the cap starts falling
+  // gently and accelerates, instead of stepping down at a fixed px/frame.
+  static const double _peakHoldTime = 0.16;
+  static const double _peakGravity = 2.2;
+  static const double _peakMaxSpeed = 0.9;
 
   @override
   void initState() {
@@ -82,6 +87,7 @@ class _SpectrumBarsState extends State<SpectrumBars>
       ..addAll(List<double>.filled(n, 0));
     _peaks..clear()..addAll(List<double>.filled(n, 0));
     _peakHold..clear()..addAll(List<double>.filled(n, 0));
+    _peakVelocity..clear()..addAll(List<double>.filled(n, 0));
   }
 
   void _onTick(Duration elapsed) {
@@ -91,30 +97,32 @@ class _SpectrumBarsState extends State<SpectrumBars>
             .clamp(0.001, 0.1)
             .toDouble();
     _last = elapsed;
-    var moved = false;
+    var active = false;
     for (var i = 0; i < _display.length; i++) {
       final t = i < _target.length ? _target[i] : 0.0;
       final d = _display[i];
       final rate = t > d ? _attackRate : _releaseRate;
       final next = d + (t - d) * (1 - math.exp(-rate * dt));
-      if ((next - d).abs() > 0.0005) moved = true;
+      if (next > 0.001 || _peaks[i] > 0.001) active = true;
       _display[i] = next;
-      // Peak caps rise with the bar, hold, then sink like a VU needle.
       if (_display[i] >= _peaks[i]) {
+        // Bar caught the cap: re-arm it and reset its falling speed.
         _peaks[i] = _display[i];
         _peakHold[i] = _peakHoldTime;
+        _peakVelocity[i] = 0;
       } else {
         _peakHold[i] -= dt;
         if (_peakHold[i] <= 0) {
-          _peaks[i] = math.max(_display[i], _peaks[i] - _peakFall * dt);
+          final v = math.min(
+            _peakVelocity[i] + _peakGravity * dt,
+            _peakMaxSpeed,
+          );
+          _peakVelocity[i] = v;
+          _peaks[i] = math.max(_display[i], _peaks[i] - v * dt);
         }
       }
     }
-    // Keep ticking while bars or caps are visibly in motion; idle at rest
-    // so a quiet spectrum stops repainting instead of burning GPU.
-    if (moved || _peaks.any((p) => p > 0.02)) {
-      _frame.value++;
-    }
+    if (active) _frame.value++;
   }
 
   @override
@@ -156,13 +164,15 @@ class _SpectrumPainter extends CustomPainter {
     final barWidth = (slot - gap).clamp(1.5, 16.0);
     final radius = Radius.circular(math.min(barWidth / 2, 2.6));
     final showReflection = size.height >= 140;
-    final bodyH = showReflection ? size.height * 0.78 : size.height;
-    const floor = 0.014;
+    // On tall hosts the reflection lives in the bottom 12%; the bars take
+    // the rest. On small cards every pixel goes to the bars.
+    final bodyH = showReflection ? size.height * 0.88 : size.height;
+    const floor = 0.01;
     final capRadius = Radius.circular(math.min(barWidth / 2, 1.2));
 
     for (var i = 0; i < count; i++) {
       final v = display[i].clamp(0.0, 1.0).toDouble();
-      final h = math.max((v * 0.96 + floor) * bodyH, floor * bodyH + 1);
+      final h = math.max((v * 0.99 + floor) * bodyH, floor * bodyH + 1);
       final x = i * slot + gap / 2;
 
       // Amber gradient: dark ember at the base, lamp glow at the top.
@@ -178,9 +188,9 @@ class _SpectrumPainter extends CustomPainter {
         ).createShader(rect);
       canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), barPaint);
 
-      // Peak cap: a bright hairline that rises with the bar, holds, sinks.
+      // Peak cap: rises with the bar, holds briefly, then falls with gravity.
       final p = peaks[i].clamp(0.0, 1.0).toDouble();
-      final ph = math.max((p * 0.96 + floor) * bodyH, floor * bodyH + 1);
+      final ph = math.max((p * 0.99 + floor) * bodyH, floor * bodyH + 1);
       final capRect = Rect.fromLTWH(x, bodyH - ph - 3, barWidth, 2.2);
       canvas.drawRRect(
         RRect.fromRectAndRadius(capRect, capRadius),
@@ -188,18 +198,20 @@ class _SpectrumPainter extends CustomPainter {
       );
 
       if (showReflection) {
-        final rh = math.min(h * 0.55, bodyH * 0.12);
-        final rrect = Rect.fromLTWH(x, bodyH + 4, barWidth, rh);
-        final rPaint = Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              SonoraColors.primary.withValues(alpha: 0.15),
-              SonoraColors.primary.withValues(alpha: 0.0),
-            ],
-          ).createShader(rrect);
-        canvas.drawRRect(RRect.fromRectAndRadius(rrect, radius), rPaint);
+        final rh = math.min(h * 0.6, size.height - bodyH - 4);
+        if (rh > 2) {
+          final rrect = Rect.fromLTWH(x, bodyH + 4, barWidth, rh);
+          final rPaint = Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                SonoraColors.primary.withValues(alpha: 0.18),
+                SonoraColors.primary.withValues(alpha: 0.0),
+              ],
+            ).createShader(rrect);
+          canvas.drawRRect(RRect.fromRectAndRadius(rrect, radius), rPaint);
+        }
       }
     }
   }

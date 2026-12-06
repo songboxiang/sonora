@@ -123,9 +123,10 @@ class _SpectrumPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spectrumHeight = (MediaQuery.sizeOf(context).height - 210)
-        .clamp(260.0, 640.0)
-        .toDouble();
+    // Fill the available viewport; only keep a readable minimum. The old
+    // 640px cap left a large dead band at the bottom on tall windows.
+    final available = MediaQuery.sizeOf(context).height - 208;
+    final spectrumHeight = available > 260 ? available : 260.0;
     return Scaffold(
       appBar: AppBar(
         leading: sonoraBackLeading(),
