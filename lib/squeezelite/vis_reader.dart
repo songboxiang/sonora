@@ -18,7 +18,9 @@ class LmsVisReader {
   LmsVisReader({
     required this.shmName,
     this.barCount = 32,
-    this.interval = const Duration(milliseconds: 50),
+    // SoLoud dispatches an FFT packet about every 12 ms. Match that cadence
+    // so the two libraries animate at the same speed.
+    this.interval = const Duration(milliseconds: 12),
     this.onBars,
   }) : _smoother = SpectrumSmoother(barCount);
 

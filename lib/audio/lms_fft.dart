@@ -4,8 +4,9 @@ import "dart:typed_data";
 /// Radix-2 FFT for the LMS visualization bridge.
 ///
 /// Input is mono samples (already downmixed from the 16-bit stereo ring).
-/// Output is normalized magnitudes; [fftToBars] in audio/quality.dart turns
-/// them into the 32 display bars used by the existing spectrum widget.
+/// Uses the same Blackman window as SoLoud's analyzer so both libraries
+/// resolve the same frequency bins. Output is normalized magnitudes;
+/// [fftToBars] in audio/quality.dart turns them into 32 display bars.
 Float32List lmsSpectrum(Float32List mono, {bool window = true}) {
   var n = mono.length;
   if (n < 16) return Float32List(0);
@@ -19,8 +20,18 @@ Float32List lmsSpectrum(Float32List mono, {bool window = true}) {
 
   final re = Float64List(n);
   final im = Float64List(n);
+  // Blackman(alpha=0.16), identical to flutter_soloud's analyzer window.
+  const alpha = 0.16;
+  const a0 = 0.5 * (1 - alpha);
+  const a1 = 0.5;
+  const a2 = 0.5 * alpha;
+  final denom = n - 1;
   for (var i = 0; i < n; i++) {
-    final w = window ? 0.5 - 0.5 * math.cos(2 * math.pi * i / (n - 1)) : 1.0;
+    final w = window
+        ? a0 -
+            a1 * math.cos(2 * math.pi * i / denom) +
+            a2 * math.cos(4 * math.pi * i / denom)
+        : 1.0;
     re[i] = mono[i] * w;
   }
 

@@ -637,9 +637,15 @@ class NavidromeAudio {
     _visualizationEnabled = enabled;
     if (!_initialized) return;
     try {
+      // Match the LMS visualization bridge: same 2048-point Blackman
+      // analysis window, same -60..-12 dB display span after accounting
+      // for the extra 2/N gain LMS applies, and no native extra smoothing
+      // on top of the shared SpectrumSmoother used by both paths.
+      _engine.setFftSmoothing(0);
+      _engine.setFftDecibelRange(-66, -18);
       _engine.setVisualizationEnabled(
         enabled,
-        windowSize: 512,
+        windowSize: 2048,
         kind: VisualizationKind.fft,
         channel: VisualizationChannel.merged,
       );

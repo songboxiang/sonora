@@ -172,8 +172,8 @@ List<double> shapeDisplayBars(
 /// Approximate bar position of a frequency on the analyser's log axis.
 ///
 /// Used only for the visual tick labels on the full-screen spectrum. The
-/// real FFT window differs slightly between the two playback chains, so the
-/// axis is labelled as approximate in the UI.
+/// two chains now share a 2048-point Blackman window, but device sample
+/// rates differ, so the axis is still labelled as approximate in the UI.
 double spectrumPositionForFrequency(
   double frequency,
   int barCount, {
