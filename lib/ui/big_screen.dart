@@ -378,8 +378,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        const Text(
-          "ESC 退出专注",
+        Text(
+          tr("ESC 退出专注"),
           style: TextStyle(
             fontSize: 11,
             letterSpacing: 1.4,
@@ -388,8 +388,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
         ),
         SizedBox(width: 8),
         IconButton(
-          key: const Key("focus-exit"),
-          icon: const Icon(Icons.close, size: 18, color: SonoraColors.text2),
+          key: Key("focus-exit"),
+          icon: Icon(Icons.close, size: 18, color: SonoraColors.text2),
           tooltip: tr("退出专注模式"),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints.tightFor(width: 36, height: 36),
@@ -592,23 +592,23 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   const SizedBox(width: 12),
                   Text(
                     widget.durationText,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       color: SonoraColors.text2,
                     ),
                   ),
-                  const SizedBox(width: 24),
+                  SizedBox(width: 24),
                   widget.immersiveTransport ?? widget.compactTransport,
                 ],
               ),
             ),
           ),
         ),
-        const Positioned(
+        Positioned(
           left: 40,
           bottom: 8,
           child: Text(
-            "轻触封面或按 ESC 返回",
+            tr("轻触封面或按 ESC 返回"),
             style: TextStyle(
               fontSize: 11,
               letterSpacing: 1.4,
@@ -646,7 +646,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   color: SonoraColors.primary,
                 ),
               ),
-              const Spacer(),
+              Spacer(),
               _focusExit(),
             ],
           ),
@@ -716,20 +716,20 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                     widget.positionText,
                     style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   Expanded(child: widget.progress),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   Text(
                     widget.durationText,
-                    style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
+                    style: TextStyle(fontSize: 11, color: SonoraColors.text2),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               widget.immersiveTransport ?? widget.compactTransport,
-              const SizedBox(height: 8),
-              const Text(
-                "轻触封面或按 ESC 返回",
+              SizedBox(height: 8),
+              Text(
+                tr("轻触封面或按 ESC 返回"),
                 style: TextStyle(
                   fontSize: 11,
                   letterSpacing: 1.4,
@@ -763,8 +763,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               color: SonoraColors.primary,
             ),
           ),
-          const SizedBox(width: 12),
-          const Text(
+          SizedBox(width: 12),
+          Text(
             "NOW PLAYING",
             style: TextStyle(
               fontSize: 11,
@@ -772,7 +772,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
               color: SonoraColors.text3,
             ),
           ),
-          const Spacer(),
+          Spacer(),
           for (final toggle in widget.toggles) _topIcon(toggle),
           SizedBox(width: 8),
           _topIcon(
@@ -787,7 +787,7 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
           _topIcon(
             BigScreenToggle(
               icon: _focus ? Icons.visibility : Icons.visibility_off,
-              tooltip: _focus ? "退出专注模式" : tr("专注模式"),
+              tooltip: _focus ? tr("退出专注模式") : tr("专注模式"),
               active: _focus,
               onTap: () => _setFocus(!_focus),
             ),
@@ -886,8 +886,8 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
         if (!compact)
-          const Text(
-            "正在播放",
+          Text(
+            tr("正在播放"),
             style: TextStyle(
               fontSize: 12,
               letterSpacing: 6,
@@ -1061,9 +1061,9 @@ class _BigScreenScaffoldState extends State<BigScreenScaffold>
                   size: 32,
                   color: SonoraColors.text3,
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Text(
-                  widget.lyricsVisible ? "纯音乐 / 暂无歌词" : "歌词已隐藏",
+                  widget.lyricsVisible ? tr("纯音乐 / 暂无歌词") : tr("歌词已隐藏"),
                   style: const TextStyle(
                     fontSize: 13,
                     color: SonoraColors.text3,

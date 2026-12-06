@@ -11,7 +11,7 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
 
   List<Widget> _eqSummaryWidgets() {
     return <Widget>[
-      const Divider(height: 18),
+      Divider(height: 18),
       SwitchListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
@@ -28,19 +28,19 @@ extension _SonoraHomeEqMethods on _SonoraHomeState {
         padding: const EdgeInsets.only(left: 16, bottom: 6),
         child: Text(
           tr("当前：{0}", [_eqStatusText()]),
-          style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+          style: TextStyle(fontSize: 11, color: SonoraColors.text3),
         ),
       ),
       Align(
         alignment: Alignment.centerLeft,
         child: OutlinedButton.icon(
           onPressed: _openEqScreen,
-          icon: const Icon(Icons.tune, size: 15),
+          icon: Icon(Icons.tune, size: 15),
           label: Text(tr("打开 EQ 调音台")),
         ),
       ),
-      const Text(
-        "LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ；频谱可由 -v 旁路读取。",
+      Text(
+        tr("LMS 模式由 squeezelite 在服务器端解码，无法使用本机 PEQ；频谱可由 -v 旁路读取。"),
         style: TextStyle(fontSize: 11, color: SonoraColors.text3),
       ),
     ];
@@ -168,14 +168,14 @@ class _EqStudioPageState extends State<_EqStudioPage> {
         padding: const EdgeInsets.all(16),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 980),
+            constraints: BoxConstraints(maxWidth: 980),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(tr("10 段图形均衡器"), style: SonoraType.displayOf(17)),
-                const SizedBox(height: 6),
-                const Text(
-                  "上下拖动推子微调，每格 0.25 dB；左侧刻度与推子上的数值显示实际增益。",
+                SizedBox(height: 6),
+                Text(
+                  tr("上下拖动推子微调，每格 0.25 dB；左侧刻度与推子上的数值显示实际增益。"),
                   style: TextStyle(fontSize: 12, color: SonoraColors.text3),
                 ),
                 SizedBox(height: 8),
@@ -204,7 +204,7 @@ class _EqStudioPageState extends State<_EqStudioPage> {
                               child: Text(tr(preset.name)),
                             ),
                           DropdownMenuItem<String>(
-                            value: "自定义",
+                            value: tr("自定义"),
                             child: Text(tr("自定义")),
                           ),
                         ],
@@ -223,7 +223,7 @@ class _EqStudioPageState extends State<_EqStudioPage> {
                     ),
                     SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: () => _applyPreset("平直"),
+                      onPressed: () => _applyPreset(tr("平直")),
                       child: Text(tr("重置")),
                     ),
                   ],
@@ -231,16 +231,16 @@ class _EqStudioPageState extends State<_EqStudioPage> {
                 SizedBox(height: 10),
                 Text(
                   tr("当前：{0}", [_statusText]),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     color: SonoraColors.text2,
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 _bandBoard(),
-                const SizedBox(height: 10),
-                const Text(
-                  "量程 ±12 dB，0 dB 为平直；A/B 旁通可立即对比原始声音。LMS 由服务器端解码，EQ 对其无效。",
+                SizedBox(height: 10),
+                Text(
+                  tr("量程 ±12 dB，0 dB 为平直；A/B 旁通可立即对比原始声音。LMS 由服务器端解码，EQ 对其无效。"),
                   style: TextStyle(fontSize: 11, color: SonoraColors.text3),
                 ),
               ],

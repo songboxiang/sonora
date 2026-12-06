@@ -76,19 +76,19 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text(
-              "选择服务器类型",
+            Text(
+              tr("选择服务器类型"),
               style: TextStyle(fontSize: 12, color: SonoraColors.text3),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.dns_outlined),
+                leading: Icon(Icons.dns_outlined),
                 title: Text(
-                  serverTypeTitles[SonoraServerType.lms] ?? "LMS 音乐服务器",
+                  serverTypeTitles[SonoraServerType.lms] ?? tr("LMS 音乐服务器"),
                 ),
-                subtitle: const Text(
-                  "Lyrion / Logitech Media Server · squeezelite 播放",
+                subtitle: Text(
+                  tr("Lyrion / Logitech Media Server · squeezelite 播放"),
                   style: TextStyle(fontSize: 11),
                 ),
                 onTap: () => Navigator.of(context).pop(SonoraServerType.lms),
@@ -96,13 +96,13 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
             ),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.cloud_outlined),
+                leading: Icon(Icons.cloud_outlined),
                 title: Text(
                   serverTypeTitles[SonoraServerType.subsonic] ??
-                      "Subsonic REST 服务器",
+                      tr("Subsonic REST 服务器"),
                 ),
-                subtitle: const Text(
-                  "Navidrome / OpenSubsonic REST · 应用内播放",
+                subtitle: Text(
+                  tr("Navidrome / OpenSubsonic REST · 应用内播放"),
                   style: TextStyle(fontSize: 11),
                 ),
                 onTap: () =>
@@ -154,9 +154,9 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       );
       final info = await probeLms(target, onError: (_) {});
       if (info.reachable) {
-        return "连接成功 · ${info.version.isEmpty ? tr("版本未知") : info.version}";
+        return tr("连接成功 · {0}", [info.version.isEmpty ? tr("版本未知") : info.version]);
       }
-      return "连接失败 · ${info.error ?? tr("请检查地址与端口")}";
+      return tr("连接失败 · {0}", [info.error ?? tr("请检查地址与端口")]);
     }
 
     var u = user.text.trim();
@@ -183,9 +183,9 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
       onError: (_) {},
     );
     if (info.reachable) {
-      return "连接成功 · ${info.version.isEmpty ? tr("版本未知") : info.version}";
+      return tr("连接成功 · {0}", [info.version.isEmpty ? tr("版本未知") : info.version]);
     }
-    return "连接失败 · ${info.error ?? tr("请检查地址与账号")}";
+    return tr("连接失败 · {0}", [info.error ?? tr("请检查地址与账号")]);
   }
 
   void _applyLmsToControllers(LmsServer server) {
@@ -582,7 +582,7 @@ extension _SonoraHomeServerMethods on _SonoraHomeState {
     try {
       if (!sonoraHeadless) await _settingsStore.save(_settings);
       _log(
-        "配置已保存（上次输出设备：${_coreParams.device.isEmpty ? '默认' : _coreParams.device}）",
+        tr("配置已保存（上次输出设备：{0}）", [_coreParams.device.isEmpty ? tr("默认") : _coreParams.device]),
       );
     } catch (e) {
       _log("配置保存失败 ${e.toString().split("\n").first}");

@@ -98,13 +98,13 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: SonoraColors.surface,
-        title: Text(title, style: const TextStyle(color: SonoraColors.text)),
+        title: Text(title, style: TextStyle(color: SonoraColors.text)),
         content: TextField(
           controller: controller,
           autofocus: true,
-          style: const TextStyle(color: SonoraColors.text),
-          decoration: const InputDecoration(
-            labelText: "歌单名称",
+          style: TextStyle(color: SonoraColors.text),
+          decoration: InputDecoration(
+            labelText: tr("歌单名称"),
             labelStyle: TextStyle(color: SonoraColors.text3),
             enabledBorder: UnderlineInputBorder(
               borderSide: BorderSide(color: SonoraColors.line),
@@ -150,13 +150,13 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: SonoraColors.surface,
-        title: const Text(
-          "删除歌单",
+        title: Text(
+          tr("删除歌单"),
           style: TextStyle(color: SonoraColors.text),
         ),
         content: Text(
-          "确定要从服务器删除「${playlist.name}」吗？此操作不可撤销。",
-          style: const TextStyle(color: SonoraColors.text2),
+          tr("确定要从服务器删除「{0}」吗？此操作不可撤销。", [playlist.name]),
+          style: TextStyle(color: SonoraColors.text2),
         ),
         actions: <Widget>[
           TextButton(
@@ -197,12 +197,12 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
             : null,
         titleSpacing: 0,
         title: Text(
-          "歌单 · ${widget.sourceLabel}",
+          tr("歌单 · {0}", [widget.sourceLabel]),
           style: SonoraType.displayOf(17).copyWith(fontWeight: FontWeight.w600),
         ),
         actions: <Widget>[
           IconButton(
-            icon: const Icon(Icons.add, size: 18),
+            icon: Icon(Icons.add, size: 18),
             tooltip: tr("新建歌单"),
             padding: EdgeInsets.zero,
             onPressed: () => unawaited(_create()),
@@ -218,7 +218,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
             child: ColoredBox(
               color: SonoraColors.surface,
               child: _loading && _playlists.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: SizedBox(
                         width: 18,
                         height: 18,
@@ -226,11 +226,11 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                       ),
                     )
                   : _playlists.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Padding(
                             padding: EdgeInsets.all(12),
                             child: Text(
-                              "还没有歌单\n点右上角 + 新建",
+                              tr("还没有歌单\n点右上角 + 新建"),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,
@@ -261,15 +261,15 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                               ),
                               subtitle: p.songCount > 0
                                   ? Text(
-                                      "${p.songCount} 首",
-                                      style: const TextStyle(fontSize: 11),
+                                      tr("{0} 首", [p.songCount]),
+                                      style: TextStyle(fontSize: 11),
                                     )
                                   : null,
                               onTap: () => unawaited(_open(p)),
                               trailing: PopupMenuButton<String>(
                                 tooltip: tr("歌单操作"),
                                 padding: EdgeInsets.zero,
-                                icon: const Icon(Icons.more_vert, size: 16),
+                                icon: Icon(Icons.more_vert, size: 16),
                                 color: SonoraColors.surface,
                                 itemBuilder: (_) =>
                                     <PopupMenuEntry<String>>[
@@ -305,9 +305,9 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
   Widget _detail() {
     final playlist = _selected;
     if (playlist == null) {
-      return const Center(
+      return Center(
         child: Text(
-          "从左侧选择一个歌单",
+          tr("从左侧选择一个歌单"),
           style: TextStyle(fontSize: 13, color: SonoraColors.text3),
         ),
       );
@@ -343,18 +343,18 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                           _tracks.map((e) => e.song).toList(),
                         ),
                       ),
-                icon: const Icon(Icons.play_arrow, size: 16),
+                icon: Icon(Icons.play_arrow, size: 16),
                 label: Text(tr("播放全部 ({0})", [_tracks.length])),
               ),
             ],
           ),
         ),
-        const Divider(color: SonoraColors.line, height: 1),
+        Divider(color: SonoraColors.line, height: 1),
         Expanded(
           child: _tracks.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
-                    "这个歌单还没有曲目\n从曲库右键「添加到歌单」",
+                    tr("这个歌单还没有曲目\n从曲库右键「添加到歌单」"),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: SonoraColors.text3),
                   ),
@@ -392,7 +392,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                               meta,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11),
+                              style: TextStyle(fontSize: 11),
                             ),
                       onTap: () => unawaited(
                         widget.playFrom(
@@ -401,7 +401,7 @@ class _PlaylistScaffoldState extends State<PlaylistScaffold> {
                         ),
                       ),
                       trailing: IconButton(
-                        icon: const Icon(Icons.remove_circle_outline, size: 16),
+                        icon: Icon(Icons.remove_circle_outline, size: 16),
                         tooltip: tr("从歌单移除"),
                         padding: EdgeInsets.zero,
                         constraints:

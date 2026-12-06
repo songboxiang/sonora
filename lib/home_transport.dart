@@ -68,7 +68,7 @@ extension _SonoraHomeTransportMethods on _SonoraHomeState {
     if (mounted) {
       setState(() => _status = _status.copyWith(position: seconds));
     }
-    await _command(lmsSeekCommand(seconds), "跳转");
+    await _command(lmsSeekCommand(seconds), tr("跳转"));
   }
 
   Future<void> _setVolume(int value) async {
@@ -80,7 +80,7 @@ extension _SonoraHomeTransportMethods on _SonoraHomeState {
       "mixer",
       "volume",
       sliderToLms(value).toString(),
-    ], "音量 $value");
+    ], tr("音量 {0}", [value]));
   }
 
   Future<void> _skip(int delta) async {
@@ -106,7 +106,7 @@ extension _SonoraHomeTransportMethods on _SonoraHomeState {
         if (mounted) setState(() => _currentSong = _songs[next]);
         await _command(
           lmsLoadTracksCommand(ids, playIndex: next),
-          delta > 0 ? "下一首" : "上一首",
+          delta > 0 ? tr("下一首") : tr("上一首"),
         );
         return;
       }
@@ -115,7 +115,7 @@ extension _SonoraHomeTransportMethods on _SonoraHomeState {
       "playlist",
       "jump",
       delta > 0 ? "+1" : "-1",
-    ], delta > 0 ? "下一首" : "上一首");
+    ], delta > 0 ? tr("下一首") : tr("上一首"));
   }
 
   Future<void> _skipNavidrome(int delta) async {
@@ -397,7 +397,7 @@ extension _SonoraHomeTransportMethods on _SonoraHomeState {
       pass = c["password"] ?? c["pass"] ?? "";
     }
     if (user.isEmpty || pass.isEmpty) {
-      _navStatusText = "未连接 · 凭证不完整";
+      _navStatusText = tr("未连接 · 凭证不完整");
       _navConnected = false;
       _log("OpenSubsonic 服务器 $_currentServerName 凭证不完整：$credsPath");
       return null;

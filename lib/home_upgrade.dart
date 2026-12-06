@@ -37,10 +37,10 @@ extension _SonoraHomeUpgradeMethods on _SonoraHomeState {
         "";
     final m = user ?? readCoreManifest(bundledPath);
     if (m == null) {
-      _coreCurrent = "未知";
+      _coreCurrent = tr("未知");
       return;
     }
-    final v = (m["version"] ?? "未知").toString();
+    final v = (m["version"] ?? tr("未知")).toString();
     final rev = m["revision"];
     _coreCurrent = rev == null ? v : "$v r$rev";
   }
@@ -114,7 +114,7 @@ extension _SonoraHomeUpgradeMethods on _SonoraHomeState {
     if (!mounted) return;
     setState(() {
       _busy = true;
-      _appCheckText = "正在检查…";
+      _appCheckText = tr("正在检查…");
     });
     String? tag;
     try {
@@ -126,17 +126,17 @@ extension _SonoraHomeUpgradeMethods on _SonoraHomeState {
       if (!mounted) return;
       final cmp = v == null ? null : compareUpdateVersions(v, _appCurrent);
       final status = v == null
-          ? "检查失败：未解析到版本"
+          ? tr("检查失败：未解析到版本")
           : cmp! > 0
-              ? "发现新版本 $v"
+              ? tr("发现新版本 {0}", [v])
               : cmp == 0
-                  ? "已是最新版本"
-                  : "远端版本 $v 落后于本地 $_appCurrent（Release 未同步）";
+                  ? tr("已是最新版本")
+                  : tr("远端版本 {0} 落后于本地 {1}（Release 未同步）", [v, _appCurrent]);
       final stamp = DateTime.now().toLocal().toString().substring(11, 19);
       setState(() {
-        _appLatest = v ?? "未知";
+        _appLatest = v ?? tr("未知");
         _appNotes = parseReleaseNotes(atom);
-        _appCheckText = "$status · 检查于 $stamp";
+        _appCheckText = tr("{0} · 检查于 {1}", [status, stamp]);
         // Auto-fill canonical release asset URLs only when the user has not
         // provided custom ones. A missing Release simply yields a 404 later.
         if (_appZipUrl.text.trim().isEmpty && tag != null) {
@@ -150,8 +150,8 @@ extension _SonoraHomeUpgradeMethods on _SonoraHomeState {
       _log("主体版本检查失败 ${e.toString().split("\n").first}");
       if (mounted) {
         setState(() {
-          _appLatest = "检查失败";
-          _appCheckText = "检查失败：网络或源不可用";
+          _appLatest = tr("检查失败");
+          _appCheckText = tr("检查失败：网络或源不可用");
         });
       }
     }
@@ -163,8 +163,10 @@ extension _SonoraHomeUpgradeMethods on _SonoraHomeState {
       if (!mounted) return;
       setState(() => _coreAsset = asset);
       _log(
-        "核心最新版本：${asset?.displayVersion ?? '未知'}"
-        " ${asset != null && asset.md5.isNotEmpty ? 'md5 可用' : 'md5 缺失'}",
+        tr("核心最新版本：{0} {1}", [
+          asset?.displayVersion ?? tr("未知"),
+          asset != null && asset.md5.isNotEmpty ? tr("md5 可用") : tr("md5 缺失"),
+        ]),
       );
     } catch (e) {
       _log("核心版本检查失败 ${e.toString().split("\n").first}");

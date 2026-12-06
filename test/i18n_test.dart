@@ -69,10 +69,27 @@ void main() {
       if (entity.path.replaceAll("\\", "/").contains("/l10n/")) continue;
       final source = entity.readAsStringSync();
       for (final match in re.allMatches(source)) {
-        used.add(match.group(1)!);
+        // The scanner sees the source form of escaped newlines (\\n in the
+        // file), while tr() receives the decoded key (\n). Normalize before
+        // comparing so these keys do not look missing.
+        used.add(match.group(1)!.replaceAll(r"\\n", r"\n").replaceAll(r"\n", "\n"));
       }
     }
     expect(used.difference(translatedKeys), isEmpty);
+  });
+
+
+  test("manual, server-form and library labels are translated", () {
+    appLocaleNotifier.value = AppLocale.en;
+    expect(tr("全部"), "All");
+    expect(tr("选择服务器类型"), "Select server type");
+    expect(tr("还没有歌单\n点右上角 + 新建"), contains("No playlists yet"));
+    appLocaleNotifier.value = AppLocale.ja;
+    expect(tr("服务器名称"), "サーバー名");
+    expect(tr("频谱状态"), "スペクトル状態");
+    appLocaleNotifier.value = AppLocale.ko;
+    expect(tr("主机"), "호스트");
+    expect(tr("专辑简介"), "앨범 소개");
   });
 
   test("professional terms are not translated", () {

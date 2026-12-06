@@ -16,17 +16,17 @@ extension _SonoraHomeDspMethods on _SonoraHomeState {
     return <Widget>[
       Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
+          constraints: BoxConstraints(maxWidth: 760),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(tr("音质与 DSP"), style: SonoraType.displayOf(17)),
-              const SizedBox(height: 6),
-              const Text(
-                "输出设备、采样率、均衡器与频谱集中在这里；服务器页只负责连接与曲库。",
+              SizedBox(height: 6),
+              Text(
+                tr("输出设备、采样率、均衡器与频谱集中在这里；服务器页只负责连接与曲库。"),
                 style: TextStyle(fontSize: 12, color: SonoraColors.text3),
               ),
-              const Divider(height: 24),
+              Divider(height: 24),
               Text("LMS · squeezelite", style: SonoraType.displayOf(14)),
               SizedBox(height: 6),
               _statusRow(tr("核心状态"), _coreStatus),
@@ -41,26 +41,26 @@ extension _SonoraHomeDspMethods on _SonoraHomeState {
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     onPressed: _openSpectrumScreen,
-                    icon: const Icon(Icons.graphic_eq, size: 15),
+                    icon: Icon(Icons.graphic_eq, size: 15),
                     label: Text(tr("查看全屏频谱")),
                   ),
                 ),
               ],
-              const Divider(height: 24),
+              Divider(height: 24),
               Text("Navidrome · SoLoud", style: SonoraType.displayOf(14)),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               ..._navAudioSettingsWidgets(),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   onPressed: _openSpectrumScreen,
-                  icon: const Icon(Icons.graphic_eq, size: 15),
+                  icon: Icon(Icons.graphic_eq, size: 15),
                   label: Text(tr("查看全屏频谱")),
                 ),
               ),
-              const Divider(height: 24),
-              const Text(
-                "频谱取自旁路 16-bit 副本，只用于可视化；不能做 bit-perfect 或 SRC 诊断。",
+              Divider(height: 24),
+              Text(
+                tr("频谱取自旁路 16-bit 副本，只用于可视化；不能做 bit-perfect 或 SRC 诊断。"),
                 style: TextStyle(fontSize: 11, color: SonoraColors.text3),
               ),
               const SizedBox(height: 8),
@@ -76,7 +76,7 @@ extension _SonoraHomeDspMethods on _SonoraHomeState {
       : _coreParams.visualization;
 
   String get _spectrumLinkName =>
-      _source == "navidrome" ? "Navidrome · SoLoud" : "LMS · squeezelite 旁路";
+      _source == "navidrome" ? "Navidrome · SoLoud" : tr("LMS · squeezelite 旁路");
 
   void _openSpectrumScreen() {
     Navigator.of(context).push(
@@ -102,7 +102,7 @@ extension _SonoraHomeDspMethods on _SonoraHomeState {
   Widget _smallSpectrumToggle() {
     return _smallToggle(
       Icons.graphic_eq,
-      "实时频谱",
+      tr("实时频谱"),
       _spectrumEnabled,
       _openSpectrumScreen,
     );
@@ -136,8 +136,8 @@ class _SpectrumPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            _SpectrumInfoRow("播放链路", linkName),
-            _SpectrumInfoRow("频谱状态", enabled ? tr("已启用") : tr("未启用")),
+            _SpectrumInfoRow(tr("播放链路"), linkName),
+            _SpectrumInfoRow(tr("频谱状态"), enabled ? tr("已启用") : tr("未启用")),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(12),
@@ -154,8 +154,8 @@ class _SpectrumPage extends StatelessWidget {
                       ? Center(
                           child: Text(
                             enabled
-                                ? "等待音频数据，开始播放后显示频谱"
-                                : "频谱未开启：到 设置 → 音质 打开对应链路的频谱开关",
+                                ? tr("等待音频数据，开始播放后显示频谱")
+                                : tr("频谱未开启：到 设置 → 音质 打开对应链路的频谱开关"),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 12,
@@ -172,11 +172,9 @@ class _SpectrumPage extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            const Text(
-              "琥珀曲线是频响包络，底部刻度为近似频率（40 Hz–20 kHz 对数轴）。"
-              "LMS 走 squeezelite -v 旁路共享内存；Navidrome 走 SoLoud FFT，"
-              "两者都是 16-bit 可视化副本，不影响音频输出与码率直通。",
+            SizedBox(height: 12),
+            Text(
+              tr("琥珀曲线是频响包络，底部刻度为近似频率（40 Hz–20 kHz 对数轴）。LMS 走 squeezelite -v 旁路共享内存；Navidrome 走 SoLoud FFT，两者都是 16-bit 可视化副本，不影响音频输出与码率直通。"),
               style: TextStyle(fontSize: 11, color: SonoraColors.text3),
             ),
           ],

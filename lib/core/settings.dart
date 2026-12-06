@@ -2,6 +2,7 @@ import "dart:convert";
 import "dart:io";
 
 import "../audio/eq.dart";
+import "l10n.dart";
 
 /// 两条曲库轨道。navidrome 内部标识表示 OpenSubsonic 客户端流轨道。
 enum LibraryTrack { lms, navidrome }
@@ -159,15 +160,13 @@ const Map<String, String> coreParamHelp = <String, String>{
 /// P0：LMS 输出模式的一行摘要，设置页与音质卡片共用。
 String lmsOutputModeLabel(CoreParams params) =>
     params.allowResample
-        ? "允许 macOS 重采样（-a ${params.latencyMs}:1）"
-        : "独占输出 · 码率直通（-a ${params.latencyMs}:0）";
+        ? tr("允许 macOS 重采样（-a {0}:1）", [params.latencyMs])
+        : tr("独占输出 · 码率直通（-a {0}:0）", [params.latencyMs]);
 
 /// P0：能力边界。UI 与诊断报告必须如实告知，不夸大为设备独占。
-const String lmsExclusiveBoundary =
-    "独占输出只让 squeezelite 禁止 macOS 重采样（-a <延迟>:0），"
-    "按曲目原始采样率直连 DAC；"
-    "系统混音器仍在，其他应用仍可发声，"
-    "不等同于 Audirvana 式设备独占。";
+String get lmsExclusiveBoundary => tr(
+  "独占输出只让 squeezelite 禁止 macOS 重采样（-a <延迟>:0），按曲目原始采样率直连 DAC；系统混音器仍在，其他应用仍可发声，不等同于 Audirvana 式设备独占。",
+);
 
 /// 预设一键填入参数；用户改动任何一项后 profile 变为 custom。
 CoreParams paramsForProfile(

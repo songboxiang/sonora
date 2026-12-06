@@ -54,7 +54,7 @@ extension _SonoraHomeVisMethods on _SonoraHomeState {
       row(tr("音质"), audio == null ? "-" : audio.summary),
       row(tr("无损"), audio == null ? "-" : (audio.lossless ? tr("是") : tr("否 / 未知"))),
       row(tr("输出"), device.isEmpty ? "-" : device),
-      row(tr("频谱"), _coreParams.visualization ? tr("旁路实时可视化") : "关闭"),
+      row(tr("频谱"), _coreParams.visualization ? tr("旁路实时可视化") : tr("关闭")),
       if (_coreParams.visualization) ...<Widget>[
         const SizedBox(height: 4),
         SpectrumBars(bars: _spectrumBars, height: 36),
@@ -73,8 +73,8 @@ extension _SonoraHomeVisMethods on _SonoraHomeState {
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(tr("LMS 实时频谱")),
-      subtitle: const Text(
-        "核心加 -v 旁路导出；在「音质」页或播放器实时频谱入口查看。",
+      subtitle: Text(
+        tr("核心加 -v 旁路导出；在「音质」页或播放器实时频谱入口查看。"),
       ),
       value: _coreParams.visualization,
       onChanged: (value) async {

@@ -258,7 +258,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   bool _busy = false;
   String _lmsVersion = "-";
   int _playerCount = -1;
-  String _coreStatus = "未启动";
+  String _coreStatus = tr("未启动");
   PlaybackStatus _status = const PlaybackStatus();
   int _volume = 100;
   int _volumeBeforeMute = 100;
@@ -340,7 +340,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   /// 连接页当前展开配置的服务器 key："lms" 或 OpenSubsonic 的 server id。
   String _selectedServerKey = "lms";
-  String _navStatusText = "未检测";
+  String _navStatusText = tr("未检测");
   bool _navConnected = false;
 
   // 升级页（主体 / 核心下载校验，不做自动替换）
@@ -348,7 +348,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   final _appSumsUrl = TextEditingController();
   String _appCurrent = "2.3.0";
   String _appLatest = "-";
-  String _appCheckText = "尚未检查";
+  String _appCheckText = tr("尚未检查");
   List<String> _appNotes = <String>[];
   VerifyResult? _appVerify;
   String _coreCurrent = "-";
@@ -630,7 +630,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _log("播放队列：${songs.length} 首，模式 ${_playMode.label}");
     await _command(
       lmsLoadTracksCommand(ids, playIndex: serverIndex < 0 ? 0 : serverIndex),
-      "播放列表 ${songs.length} 首",
+      tr("播放列表 {0} 首", [songs.length]),
     );
   }
 
@@ -819,18 +819,18 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         Card(
           child: ListTile(
             selected: _selectedServerKey == "lms" && _settings.activeLmsId == lms.id,
-            leading: const Icon(Icons.dns_outlined),
+            leading: Icon(Icons.dns_outlined),
             title: Text(lms.name),
             subtitle: Text(
               lms.host.isEmpty
-                  ? "未设置地址"
+                  ? tr("未设置地址")
                   : "${lms.host}:${lms.port} · ${active ? _lmsVersion : "未选中"}",
             ),
             trailing: Wrap(
               spacing: 4,
               children: <Widget>[
                 if (active)
-                  const Icon(Icons.check_circle, color: Colors.indigo)
+                  Icon(Icons.check_circle, color: Colors.indigo)
                 else
                   TextButton(
                     onPressed: _busy
@@ -858,8 +858,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     }
     items.add(const SizedBox(height: 8));
     items.add(
-      const Text(
-        "Subsonic REST 服务器",
+      Text(
+        tr("Subsonic REST 服务器"),
         style: TextStyle(fontWeight: FontWeight.bold),
       ),
     );
@@ -872,18 +872,18 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         Card(
           child: ListTile(
             selected: _selectedServerKey == server.id,
-            leading: const Icon(Icons.cloud_outlined),
+            leading: Icon(Icons.cloud_outlined),
             title: Text(server.name),
             subtitle: Text(
               server.host.isEmpty && server.externalHost.isEmpty
-                  ? "未设置地址"
+                  ? tr("未设置地址")
                   : "${server.host}${server.externalHost.isNotEmpty ? " → ${server.externalHost}" : ""} · ${server.id == _settings.activeServerId ? _navStatusText : "未选中"}",
             ),
             trailing: Wrap(
               spacing: 4,
               children: <Widget>[
                 if (active)
-                  const Icon(Icons.check_circle, color: Colors.indigo)
+                  Icon(Icons.check_circle, color: Colors.indigo)
                 else
                   TextButton(
                     onPressed: _busy
@@ -913,7 +913,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     items.add(
       OutlinedButton.icon(
         onPressed: () => unawaited(_showServerEditor()),
-        icon: const Icon(Icons.add),
+        icon: Icon(Icons.add),
         label: Text(tr("添加服务器")),
       ),
     );
@@ -929,7 +929,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _navConnected = false;
-          _navStatusText = "未连接 · 凭证不完整";
+          _navStatusText = tr("未连接 · 凭证不完整");
         });
       }
       return;
@@ -944,8 +944,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       setState(() {
         _navConnected = info.reachable;
         _navStatusText = info.reachable
-            ? "已连接 · ${info.version.isEmpty ? "未知版本" : info.version}"
-            : "未连接 · ${info.statusText}";
+            ? tr("已连接 · {0}", [info.version.isEmpty ? "未知版本" : info.version])
+            : tr("未连接 · {0}", [info.statusText]);
       });
       _log("$_currentServerName $_navStatusText");
     } finally {
@@ -976,12 +976,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           children: <Widget>[
             ElevatedButton.icon(
               onPressed: _busy ? null : () => unawaited(_testNavConnection()),
-              icon: const Icon(Icons.link),
+              icon: Icon(Icons.link),
               label: Text(tr("测试连接")),
             ),
             OutlinedButton.icon(
               onPressed: () => unawaited(_saveSettings()),
-              icon: const Icon(Icons.save),
+              icon: Icon(Icons.save),
               label: Text(tr("保存配置")),
             ),
           ],
@@ -1000,44 +1000,44 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       Text(tr("服务器配置"), style: TextStyle(fontWeight: FontWeight.bold)),
       SizedBox(height: 6),
       _field(tr("服务器名称"), _lmsNameCtrl),
-      _field("主机", _host),
+      _field(tr("主机"), _host),
       _field(tr("JSON-RPC 端口"), _port),
       _field(tr("slimproto 端口"), _slim),
-      _field("用户名（可留空，用配置文件）", _user),
+      _field(tr("用户名（可留空，用配置文件）"), _user),
       _field(tr("密码"), _pass, obscure: true),
-      _field("旧配置路径（只读导入）", _lmsCreds),
-      const SizedBox(height: 8),
+      _field(tr("旧配置路径（只读导入）"), _lmsCreds),
+      SizedBox(height: 8),
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: <Widget>[
           ElevatedButton.icon(
             onPressed: _busy ? null : _importLmsCreds,
-            icon: const Icon(Icons.file_open_outlined),
+            icon: Icon(Icons.file_open_outlined),
             label: Text(tr("导入凭证")),
           ),
           ElevatedButton.icon(
             onPressed: _busy ? null : () => unawaited(_connect()),
-            icon: const Icon(Icons.link),
+            icon: Icon(Icons.link),
             label: Text(tr("连接并自动拉起核心")),
           ),
           OutlinedButton.icon(
             onPressed: _busy ? null : () => unawaited(_stopCore()),
-            icon: const Icon(Icons.stop_circle_outlined),
+            icon: Icon(Icons.stop_circle_outlined),
             label: Text(tr("停止核心")),
           ),
           OutlinedButton.icon(
             onPressed: () => unawaited(_saveSettings()),
-            icon: const Icon(Icons.save),
+            icon: Icon(Icons.save),
             label: Text(tr("保存配置")),
           ),
         ],
       ),
-      const Divider(),
+      Divider(),
       Text(tr("输出设备"), style: TextStyle(fontWeight: FontWeight.bold)),
       SizedBox(height: 4),
       _statusRow(tr("独占输出"), lmsOutputModeLabel(_coreParams)),
-      const Text(
+      Text(
         lmsExclusiveBoundary,
         style: TextStyle(fontSize: 11, color: SonoraColors.text3, height: 1.5),
       ),
@@ -1050,7 +1050,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               MaterialPageRoute<void>(builder: (_) => _audioDiagnosticScreen()),
             );
           },
-          icon: const Icon(Icons.graphic_eq_outlined, size: 16),
+          icon: Icon(Icons.graphic_eq_outlined, size: 16),
           label: Text(tr("验证输出链路")),
         ),
       ),
@@ -1059,14 +1059,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         children: <Widget>[
           ElevatedButton.icon(
             onPressed: () => unawaited(_scanOutputDevices()),
-            icon: const Icon(Icons.radar),
+            icon: Icon(Icons.radar),
             label: Text(tr("扫描设备")),
           ),
         ],
       ),
       if (_deviceOptions.isEmpty)
-        const Text(
-          "尚未扫描。上一次使用的设备会自动作为默认值；点「扫描设备」列出可用输出。",
+        Text(
+          tr("尚未扫描。上一次使用的设备会自动作为默认值；点「扫描设备」列出可用输出。"),
           style: TextStyle(fontSize: 12, color: Colors.grey),
         ),
       DropdownButtonFormField<String>(
@@ -1102,9 +1102,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               },
       ),
       _helpText("device"),
-      _field("设备显示名称（重命名）", _deviceNameCtrl, onChanged: (_) => markCustom()),
+      _field(tr("设备显示名称（重命名）"), _deviceNameCtrl, onChanged: (_) => markCustom()),
       _helpText("deviceName"),
-      const Divider(),
+      Divider(),
       Text(tr("参数配置"), style: TextStyle(fontWeight: FontWeight.bold)),
       Wrap(
         spacing: 8,
@@ -1112,7 +1112,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             .map(
               (e) => FilterChip(
                 label: Text(
-                  e.value,
+                  tr(e.value),
                   style: TextStyle(
                     fontSize: 12,
                     color: _coreParams.profile == e.key
@@ -1124,16 +1124,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 selectedColor: SonoraColors.primary,
                 checkmarkColor: SonoraColors.background,
                 backgroundColor: SonoraColors.surface2,
-                side: const BorderSide(color: SonoraColors.line),
+                side: BorderSide(color: SonoraColors.line),
                 onSelected: (_) => _applyCoreProfile(e.key),
               ),
             )
             .toList(),
       ),
-      const SizedBox(height: 8),
-      _field("播放器名称（-n）", _playerNameCtrl, onChanged: (_) => markCustom()),
+      SizedBox(height: 8),
+      _field(tr("播放器名称（-n）"), _playerNameCtrl, onChanged: (_) => markCustom()),
       _helpText("playerName"),
-      _field("目标延迟毫秒（-a 第一段）", _latencyCtrl, onChanged: (_) => markCustom()),
+      _field(tr("目标延迟毫秒（-a 第一段）"), _latencyCtrl, onChanged: (_) => markCustom()),
       _helpText("latencyMs"),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -1148,7 +1148,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
       ),
       _helpText("allowResample"),
-      _field("支持采样率（-r）", _ratesCtrl, onChanged: (_) => markCustom()),
+      _field(tr("支持采样率（-r）"), _ratesCtrl, onChanged: (_) => markCustom()),
       _helpText("rates"),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -1163,15 +1163,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         children: <Widget>[
           Expanded(
             child: _field(
-              "流缓冲 KB",
+              tr("流缓冲 KB"),
               _streamBufCtrl,
               onChanged: (_) => markCustom(),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Expanded(
             child: _field(
-              "输出缓冲 KB",
+              tr("输出缓冲 KB"),
               _outBufCtrl,
               onChanged: (_) => markCustom(),
             ),
@@ -1179,9 +1179,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ],
       ),
       _helpText("buffers"),
-      _field("播放器型号（-M，可留空）", _modelCtrl, onChanged: (_) => markCustom()),
+      _field(tr("播放器型号（-M，可留空）"), _modelCtrl, onChanged: (_) => markCustom()),
       _helpText("modelName"),
-      _field("额外参数", _extraCtrl, onChanged: (_) => markCustom()),
+      _field(tr("额外参数"), _extraCtrl, onChanged: (_) => markCustom()),
       _helpText("extraArgs"),
     ];
   }
@@ -1189,13 +1189,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   String _groupingLabel(LibraryGrouping g) {
     switch (g) {
       case LibraryGrouping.all:
-        return "全部";
+        return tr("全部");
       case LibraryGrouping.artist:
-        return "艺术家";
+        return tr("艺术家");
       case LibraryGrouping.genre:
-        return "流派";
+        return tr("流派");
       case LibraryGrouping.year:
-        return "年份";
+        return tr("年份");
     }
   }
 
@@ -1235,7 +1235,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     return Row(
       children: <Widget>[
         Text(
-          "曲库 › ${_groupingLabel(_libraryGrouping)} › $_groupValueText",
+          tr("曲库 › {0} › {1}", [_groupingLabel(_libraryGrouping), _groupValueText]),
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         const Spacer(),
@@ -1305,7 +1305,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ...letterHeader(available),
         ...shown.map((g) {
           return ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.category)),
+            leading: CircleAvatar(child: Icon(Icons.category)),
             title: Text(g.name.isEmpty ? tr("未知流派") : g.name),
             subtitle: Text(
               [
@@ -1324,7 +1324,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final years = groupAlbumsByYear(source).keys.toList()..sort();
     return years.map((y) {
       return ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.calendar_today)),
+        leading: CircleAvatar(child: Icon(Icons.calendar_today)),
         title: Text("$y"),
         subtitle: Text(tr("{0} 张专辑", [groupAlbumsByYear(source)[y]?.length ?? 0])),
         onTap: () => setState(() {
@@ -1432,8 +1432,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Text(
-                "视图",
+              Text(
+                tr("视图"),
                 style: TextStyle(fontSize: 11, color: SonoraColors.text3),
               ),
               IconButton(
@@ -1470,16 +1470,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   unawaited(_saveSettings());
                 },
               ),
-              const SizedBox(width: 12),
-              const Text(
-                "排序",
+              SizedBox(width: 12),
+              Text(
+                tr("排序"),
                 style: TextStyle(fontSize: 11, color: SonoraColors.text3),
               ),
-              const SizedBox(width: 4),
+              SizedBox(width: 4),
               DropdownButton<String>(
                 value: _librarySort,
                 dropdownColor: SonoraColors.surface,
-                style: const TextStyle(color: SonoraColors.text, fontSize: 12),
+                style: TextStyle(color: SonoraColors.text, fontSize: 12),
                 items: <DropdownMenuItem<String>>[
                   DropdownMenuItem(value: "name", child: Text(tr("名称"))),
                   DropdownMenuItem(value: "artist", child: Text(tr("艺人"))),
@@ -1494,7 +1494,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   }
                 },
               ),
-              const Spacer(),
+              Spacer(),
               if (_letterFilter.isNotEmpty)
                 TextButton(
                   onPressed: () => setState(() => _letterFilter = ""),
@@ -1723,12 +1723,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         children: <Widget>[
           TextButton.icon(
             onPressed: _closeAlbumDetail,
-            icon: const Icon(Icons.arrow_back, size: 16),
+            icon: Icon(Icons.arrow_back, size: 16),
             label: Text(tr("返回曲库"), style: TextStyle(fontSize: 12)),
           ),
-          const Spacer(),
-          const Text(
-            "专辑详情",
+          Spacer(),
+          Text(
+            tr("专辑详情"),
             style: TextStyle(fontSize: 11, color: SonoraColors.text3),
           ),
         ],
@@ -1746,7 +1746,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 children: <Widget>[
                   Text(
                     album.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.bold,
                       color: SonoraColors.text,
@@ -1763,7 +1763,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   if (album.metaText.isNotEmpty)
                     Text(
                       album.metaText,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         color: SonoraColors.text3,
                       ),
@@ -1775,12 +1775,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ),
       ),
       if (_albumNote.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 8),
-        _infoCard("专辑简介", _albumNote),
+        SizedBox(height: 8),
+        _infoCard(tr("专辑简介"), _albumNote),
       ],
       if (_artistBio.isNotEmpty) ...<Widget>[
         SizedBox(height: 8),
-        _infoCard("艺人简介", _artistBio),
+        _infoCard(tr("艺人简介"), _artistBio),
       ],
       SizedBox(height: 4),
       _scrapeButton("albumDetail", label: tr("刮削专辑/艺人资料")),
@@ -1852,12 +1852,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                               ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    SizedBox(height: 6),
                     Text(
                       a.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: SonoraColors.text,
@@ -2074,10 +2074,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       Row(
         children: <Widget>[
           Text(tr("LMS 专辑 {0} / {1} 张", [albums.length, _lmsAlbums.length])),
-          const Spacer(),
+          Spacer(),
           ElevatedButton.icon(
             onPressed: _busy ? null : () => unawaited(_loadLmsAlbums()),
-            icon: const Icon(Icons.refresh),
+            icon: Icon(Icons.refresh),
             label: Text(tr("加载专辑")),
           ),
         ],
@@ -2086,7 +2086,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (_hasGroupValue) ...<Widget>[
         _libraryBreadcrumb(),
         ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.playlist_play)),
+          leading: CircleAvatar(child: Icon(Icons.playlist_play)),
           title: Text(tr("展开「{0}」全部曲目", [_groupValueText])),
           subtitle: Text(tr("按当前分组汇总曲目，点击直接播放")),
           trailing: Icon(
@@ -2111,11 +2111,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       return <Widget>[
         Row(
           children: <Widget>[
-            Expanded(child: _field("搜索歌曲 / 专辑", _navSearch)),
+            Expanded(child: _field(tr("搜索歌曲 / 专辑"), _navSearch)),
             SizedBox(width: 8),
             ElevatedButton.icon(
               onPressed: _busy ? null : () => unawaited(_searchNavidrome()),
-              icon: const Icon(Icons.search),
+              icon: Icon(Icons.search),
               label: Text(tr("搜索")),
             ),
           ],
@@ -2133,11 +2133,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _libraryToolbar(),
       Row(
         children: <Widget>[
-          Expanded(child: _field("搜索歌曲 / 专辑", _navSearch)),
+          Expanded(child: _field(tr("搜索歌曲 / 专辑"), _navSearch)),
           SizedBox(width: 8),
           ElevatedButton.icon(
             onPressed: _busy ? null : () => unawaited(_searchNavidrome()),
-            icon: const Icon(Icons.search),
+            icon: Icon(Icons.search),
             label: Text(tr("搜索")),
           ),
         ],
@@ -2147,7 +2147,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         children: <Widget>[
           ElevatedButton.icon(
             onPressed: _busy ? null : () => unawaited(_loadAlbums()),
-            icon: const Icon(Icons.library_music_outlined),
+            icon: Icon(Icons.library_music_outlined),
             label: Text(tr("加载专辑")),
           ),
           SizedBox(width: 8),
@@ -2157,7 +2157,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (_hasGroupValue) ...<Widget>[
         _libraryBreadcrumb(),
         ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.playlist_play)),
+          leading: CircleAvatar(child: Icon(Icons.playlist_play)),
           title: Text(tr("展开「{0}」全部曲目", [_groupValueText])),
           subtitle: Text(tr("汇总当前分组的曲目，点击直接播放")),
           trailing: Icon(
@@ -2171,10 +2171,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           "group:${_groupingLabel(_libraryGrouping)}:$_groupValueText",
         ),
       ],
-      const Divider(),
+      Divider(),
       Text(tr("专辑 {0} / {1} 张 · {2}", [albums.length, _albums.length, _currentServerName])),
-      if (_albumNote.isNotEmpty) _infoCard("专辑简介", _albumNote),
-      if (_artistBio.isNotEmpty) _infoCard("艺人简介", _artistBio),
+      if (_albumNote.isNotEmpty) _infoCard(tr("专辑简介"), _albumNote),
+      if (_artistBio.isNotEmpty) _infoCard(tr("艺人简介"), _artistBio),
       ..._albumCards(albums),
     ];
   }
@@ -2183,7 +2183,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
-        coreParamHelp[key] ?? "",
+        tr(coreParamHelp[key] ?? ""),
         style: const TextStyle(fontSize: 12, color: SonoraColors.text2),
       ),
     );
@@ -2228,7 +2228,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final p = paramsForProfile(profile, base: _collectParamsFromFields());
     setState(() => _coreParams = p);
     _syncParamControllers();
-    _log("已套用音质预设：${coreProfiles[profile] ?? profile}");
+    _log(tr("已套用音质预设：{0}", [coreProfiles[profile] ?? profile]));
   }
 
   Future<void> _switchServer(String id) async {
@@ -2245,7 +2245,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _navResolvedServerId = "";
       _navLastProbe = null;
       _navConnected = false;
-      _navStatusText = "正在切换到 ${requested.name}…";
+      _navStatusText = tr("正在切换到 {0}…", [requested.name]);
     });
     _settingsRevision.value++;
     try {
@@ -2314,10 +2314,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (id == "lms") {
         _audioInfo = const AudioInfo();
         _lastAudioTrackId = "";
-        _navStatusText = "正在切换到 LMS…";
+        _navStatusText = tr("正在切换到 LMS…");
       } else {
         _audioInfo = _currentSong?.audio;
-        _navStatusText = "正在切换到 $_currentServerName…";
+        _navStatusText = tr("正在切换到 {0}…", [_currentServerName]);
       }
     });
     _settingsRevision.value++;
@@ -2326,7 +2326,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     // the library switch.
     if (id == "lms") {
       await (_audio?.stop() ?? Future<void>.value()).timeout(
-        const Duration(seconds: 2),
+        Duration(seconds: 2),
         onTimeout: () => _log("停止 OpenSubsonic 播放超时，继续切换"),
       );
     } else {
@@ -2335,8 +2335,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (!mounted) return;
 
     _log(id == "lms"
-        ? "切换到 LMS 曲库，后台开启引擎并加载曲库"
-        : "切换到 OpenSubsonic 曲库（$_currentServerName），后台加载曲库");
+        ? tr("切换到 LMS 曲库，后台开启引擎并加载曲库")
+        : tr("切换到 OpenSubsonic 曲库（{0}），后台加载曲库", [_currentServerName]));
     unawaited(() async {
       try {
         if (id == "lms") {
@@ -2492,11 +2492,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       onLog: _log,
     );
     _runner = runner;
-    setState(() => _coreStatus = "启动中...");
+    setState(() => _coreStatus = tr("启动中..."));
     try {
       final p = await runner.start();
       if (!mounted) return;
-      setState(() => _coreStatus = "已启动 pid=${p.pid}");
+      setState(() => _coreStatus = tr("已启动 pid={0}", [p.pid]));
       _log(
         "核心已自动拉起 pid=${p.pid}（设备 ${_coreParams.device.isEmpty ? '默认' : _coreParams.device}）",
       );
@@ -2513,7 +2513,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
       final online = await waitForOnlinePlayers(
         target,
-        timeout: const Duration(seconds: 15),
+        timeout: Duration(seconds: 15),
         onError: (m) => _log("播放器 $m"),
       );
       if (!mounted) return;
@@ -2541,7 +2541,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       await _refreshStatus();
       unawaited(_refreshSyncState());
     } catch (e) {
-      if (mounted) setState(() => _coreStatus = "失败");
+      if (mounted) setState(() => _coreStatus = tr("失败"));
       _log("核心启动失败 ${e.toString().split('\n').first}");
     }
   }
@@ -2555,7 +2555,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     await runner.stop();
     _runner = null;
     _playerId = null;
-    if (mounted) setState(() => _coreStatus = "已停止");
+    if (mounted) setState(() => _coreStatus = tr("已停止"));
     _log("核心已停止");
   }
 
@@ -2779,8 +2779,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           : (meta[0] as List<LyricLine>? ?? const <LyricLine>[]);
       _lastLyricScrollIndex = -1;
       _lyricSource = localLyric != null
-          ? "本地歌词 · ${localLyric["source"] ?? "已下载"}"
-          : "OpenSubsonic 服务端";
+          ? tr("本地歌词 · {0}", [localLyric["source"] ?? "已下载"])
+          : tr("OpenSubsonic 服务端");
       _lyricRawText = localLyric?["raw"] ?? "";
       _lyricCacheKey = lyricCacheKey(song.title, song.artist, song.album);
       _trackInfo = info;
@@ -2907,10 +2907,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _navConnected = false;
-          _navStatusText = "未连接 · 凭证不完整";
+          _navStatusText = tr("未连接 · 凭证不完整");
         });
       }
-      if (force) _navSyncError = "服务器凭证不完整";
+      if (force) _navSyncError = tr("服务器凭证不完整");
       return;
     }
     final sid = _settings.activeServerId;
@@ -2995,7 +2995,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           _letterFilter = "";
           _songs = const <SongInfo>[];
           _navConnected = true;
-          _navStatusText = "已缓存 · ${_albums.length} 张专辑";
+          _navStatusText = tr("已缓存 · {0} 张专辑", [_albums.length]);
         });
       }
 
@@ -3030,9 +3030,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           );
       _navLastProbe = info;
       _log(
-        "OpenSubsonic 服务器 $_currentServerName "
-        "${info.version.isEmpty ? "未知版本" : info.version} "
-        "${info.reachable ? "ok" : "失败"}",
+        tr("OpenSubsonic 服务器 {0} {1} {2}", [
+          _currentServerName,
+          info.version.isEmpty ? tr("未知版本") : info.version,
+          info.reachable ? "ok" : tr("失败"),
+        ]),
       );
       final results = await Future.wait(<Future<dynamic>>[
         fetchNavidromeAlbums(target, onError: (m) => _log("曲库 $m")),
@@ -3057,14 +3059,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         _songs = const <SongInfo>[];
         _navConnected = info.reachable;
         _navStatusText = info.reachable
-            ? "已连接 · ${info.version.isEmpty ? "未知版本" : info.version} · ${albums.length} 张专辑"
-            : "未连接 · ${info.statusText}";
+            ? tr("已连接 · {0} · {1} 张专辑", [info.version.isEmpty ? "未知版本" : info.version, albums.length])
+            : tr("未连接 · {0}", [info.statusText]);
       });
       if (force) {
         _navSyncError = !info.reachable
-            ? "服务器不可达：${info.statusText}"
+            ? tr("服务器不可达：{0}", [info.statusText])
             : albums.isEmpty
-                ? "服务器曲库为空"
+                ? tr("服务器曲库为空")
                 : null;
       }
       if (info.reachable && albums.isNotEmpty) {
@@ -3082,7 +3084,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           } catch (e) {
             final detail = e.toString().split("\n").first;
             _log("写入本地镜像失败 $detail");
-            if (force) _navSyncError = "本地数据库写入失败：$detail";
+            if (force) _navSyncError = tr("本地数据库写入失败：{0}", [detail]);
           }
         }
         metadataCache.write(
@@ -3106,11 +3108,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     } catch (e) {
       final detail = e.toString().split("\n").first;
       _log("曲库加载失败 $detail");
-      if (force) _navSyncError = "曲库加载失败：$detail";
+      if (force) _navSyncError = tr("曲库加载失败：{0}", [detail]);
       if (mounted) {
         setState(() {
           _navConnected = false;
-          _navStatusText = "未连接 · 曲库加载失败";
+          _navStatusText = tr("未连接 · 曲库加载失败");
         });
       }
     } finally {
@@ -3230,13 +3232,13 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Row(
+          Row(
             children: <Widget>[
               Icon(Icons.high_quality_outlined,
                   size: 12, color: SonoraColors.primary),
               SizedBox(width: 5),
               Text(
-                "当前播放效果",
+                tr("当前播放效果"),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -3257,7 +3259,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   line,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     color: SonoraColors.text2,
                   ),
@@ -3314,7 +3316,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _log("已加入播放队列：${song.title}");
       return;
     }
-    await _command(lmsQueueCommand(song.id), "加入队列");
+    await _command(lmsQueueCommand(song.id), tr("加入队列"));
   }
 
   Widget _playlistsScreen() {
@@ -3551,7 +3553,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         ...playlists.map(
           (p) => PopupMenuItem<String>(value: p.id, child: Text(p.name)),
         ),
-        const PopupMenuDivider(),
+        PopupMenuDivider(),
         PopupMenuItem<String>(value: "__new__", child: Text(tr("新建歌单…"))),
       ],
     );
@@ -3571,9 +3573,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           content: TextField(
             controller: controller,
             autofocus: true,
-            style: const TextStyle(color: SonoraColors.text),
-            decoration: const InputDecoration(
-              labelText: "歌单名称",
+            style: TextStyle(color: SonoraColors.text),
+            decoration: InputDecoration(
+              labelText: tr("歌单名称"),
               labelStyle: TextStyle(color: SonoraColors.text3),
             ),
           ),
@@ -3698,7 +3700,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         child: ListTile(
         dense: true,
         selected: active,
-        selectedTileColor: const Color(0x26E3A45A),
+        selectedTileColor: Color(0x26E3A45A),
         leading: leading,
         title: Text(song.title),
         subtitle: subtitle ?? Text(song.artist.isEmpty ? tr("未知艺人") : song.artist),
@@ -3755,20 +3757,20 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         }
       }
     }
-    _log(tr("播放模式：{0}", [mode.label]));
+    _log("播放模式：${mode.label}");
   }
 
-  Widget _scrapeButton(String scope, {String label = "联网补全"}) {
+  Widget _scrapeButton(String scope, {String? label}) {
     return TextButton.icon(
       icon: _scraping
-          ? const SizedBox(
+          ? SizedBox(
               width: 12,
               height: 12,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : const Icon(Icons.cloud_download_outlined, size: 14),
+          : Icon(Icons.cloud_download_outlined, size: 14),
       label: Text(
-        _scraping ? "正在刮削…" : label,
+        _scraping ? tr("正在刮削…") : (label ?? tr("联网补全")),
         style: const TextStyle(fontSize: 11),
       ),
       onPressed: _scraping ? null : () => unawaited(_scrapeNow(scope)),
@@ -3845,8 +3847,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           SnackBar(
             content: Text(
               changed
-                  ? "已从 ${data.source.isEmpty ? "网络" : data.source} 补全资料"
-                  : "没有发现可补全的新资料",
+                  ? tr("已从 {0} 补全资料", [data.source.isEmpty ? "网络" : data.source])
+                  : tr("没有发现可补全的新资料"),
             ),
             duration: const Duration(milliseconds: 1600),
             behavior: SnackBarBehavior.floating,
@@ -3889,7 +3891,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           : result.lines;
       _lastLyricScrollIndex = -1;
       _lyricSource = localLyric != null
-          ? "本地歌词 · ${localLyric["source"] ?? "已下载"}"
+          ? tr("本地歌词 · {0}", [localLyric["source"] ?? "已下载"])
           : result.source;
       _lyricRawText = localLyric?["raw"] ?? "";
       _lyricCacheKey = lyricCacheKey(_status.title, _status.artist, _status.album);
@@ -3958,10 +3960,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   Widget _trackInfoCard() {
     if (_trackInfo.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Text(
-          "服务器未提供更多资料",
+          tr("服务器未提供更多资料"),
           style: TextStyle(fontSize: 12, color: SonoraColors.text3),
         ),
       );
@@ -4197,9 +4199,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     Future<void> Function(SongInfo)? onTap,
   }) {
     if (songs.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
-          "暂无歌曲",
+          tr("暂无歌曲"),
           style: TextStyle(fontSize: 12, color: SonoraColors.text3),
         ),
       );
@@ -4249,7 +4251,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             TextButton(
               onPressed: () => setState(() => _queuePanelTab = "queue"),
               child: Text(
-                "播放队列 ${_songs.length}",
+                tr("播放队列 {0}", [_songs.length]),
                 style: TextStyle(
                   fontSize: 11,
                   color: _queuePanelTab == "queue"
@@ -4294,11 +4296,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            const Spacer(),
+            Spacer(),
           ],
         ),
-        const Divider(color: SonoraColors.line, height: 1),
-        const SizedBox(height: 4),
+        Divider(color: SonoraColors.line, height: 1),
+        SizedBox(height: 4),
         Expanded(
           child: Column(
             children: <Widget>[
@@ -4306,18 +4308,18 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                 Row(
                   children: <Widget>[
                     Text(
-                      "收藏曲目 ${_visibleFavorites.length}",
-                      style: const TextStyle(
+                      tr("收藏曲目 {0}", [_visibleFavorites.length]),
+                      style: TextStyle(
                         fontSize: 11,
                         color: SonoraColors.text3,
                       ),
                     ),
-                    const Spacer(),
+                    Spacer(),
                     TextButton.icon(
                       onPressed: _visibleFavorites.isEmpty
                           ? null
                           : () => unawaited(_playAllFavorites()),
-                      icon: const Icon(Icons.play_arrow, size: 14),
+                      icon: Icon(Icons.play_arrow, size: 14),
                       label: Text(tr("播放全部"), style: TextStyle(fontSize: 11)),
                     ),
                   ],
@@ -4351,7 +4353,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               right: 0,
               top: 0,
               child: IconButton(
-                icon: const Icon(Icons.close, size: 16),
+                icon: Icon(Icons.close, size: 16),
                 tooltip: tr("关闭列表"),
                 padding: EdgeInsets.zero,
                 constraints:
@@ -4370,30 +4372,30 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     return <Widget>[
       Row(
         children: <Widget>[
-          const Text(
-            "我的收藏",
+          Text(
+            tr("我的收藏"),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
               color: SonoraColors.text,
             ),
           ),
-          const Spacer(),
+          Spacer(),
           ElevatedButton.icon(
             onPressed: () => unawaited(_playAllFavorites()),
-            icon: const Icon(Icons.play_arrow, size: 16),
+            icon: Icon(Icons.play_arrow, size: 16),
             label: Text(tr("播放全部 ({0})", [songs.length])),
           ),
         ],
       ),
-      const SizedBox(height: 8),
+      SizedBox(height: 8),
       SonoraGlassPanel(
         child: SizedBox(
           height: 420,
           child: songs.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
-                    "点击曲目右侧红心即可收藏",
+                    tr("点击曲目右侧红心即可收藏"),
                     style: TextStyle(fontSize: 12, color: SonoraColors.text3),
                   ),
                 )
@@ -4408,7 +4410,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final fmt = audio == null ? "-" : audio.summary;
     return Container(
       height: 74,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: SonoraColors.surface,
         border: Border(top: BorderSide(color: SonoraColors.line)),
       ),
@@ -4459,7 +4461,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   onPressed: () => unawaited(_togglePlay()),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.queue_music),
+                  icon: Icon(Icons.queue_music),
                   tooltip: tr("播放队列"),
                   onPressed: () =>
                       setState(() => _queuePanelOpen = !_queuePanelOpen),
@@ -4538,7 +4540,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                             setState(() => _queuePanelOpen = !_queuePanelOpen),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.lyrics_outlined, size: 18),
+                        icon: Icon(Icons.lyrics_outlined, size: 18),
                         tooltip: tr("打开播放器查看歌词"),
                         padding: EdgeInsets.zero,
                         constraints:
@@ -4607,15 +4609,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
         Text(
-          "来源：${_lyricSource.isEmpty ? "音乐服务器" : _lyricSource}",
-          style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+          tr("来源：{0}", [_lyricSource.isEmpty ? "音乐服务器" : _lyricSource]),
+          style: TextStyle(fontSize: 11, color: SonoraColors.text3),
         ),
         TextButton.icon(
           onPressed: () => unawaited(_openLyricPicker()),
-          icon: const Icon(Icons.swap_horiz, size: 14),
+          icon: Icon(Icons.swap_horiz, size: 14),
           label: Text(tr("更换歌词"), style: TextStyle(fontSize: 11)),
           style: ButtonStyle(
-            minimumSize: WidgetStateProperty.all<Size>(const Size(0, 0)),
+            minimumSize: WidgetStateProperty.all<Size>(Size(0, 0)),
             padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
               const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             ),
@@ -4625,10 +4627,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         if (_lyricRawText.isNotEmpty && !_lyricSource.startsWith("本地歌词"))
           TextButton.icon(
             onPressed: () => unawaited(_downloadCurrentLyric()),
-            icon: const Icon(Icons.download_outlined, size: 14),
+            icon: Icon(Icons.download_outlined, size: 14),
             label: Text(tr("下载歌词"), style: TextStyle(fontSize: 11)),
             style: ButtonStyle(
-              minimumSize: WidgetStateProperty.all<Size>(const Size(0, 0)),
+              minimumSize: WidgetStateProperty.all<Size>(Size(0, 0)),
               padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
                 const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               ),
@@ -4648,12 +4650,12 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           child: OutlinedButton(
             onPressed: () => setState(() => _lyricOffsetMs += 500),
             style: compactButton,
-            child: const Text("+0.5s"),
+            child: Text("+0.5s"),
           ),
         ),
         Text(
-          "偏移 ${seconds >= 0 ? "+" : ""}${seconds.toStringAsFixed(1)}s",
-          style: const TextStyle(fontSize: 11, color: SonoraColors.text2),
+          tr("偏移 {0}{1}s", [seconds >= 0 ? "+" : "", seconds.toStringAsFixed(1)]),
+          style: TextStyle(fontSize: 11, color: SonoraColors.text2),
         ),
         if (_lyricOffsetMs != 0)
           TextButton(
@@ -4699,15 +4701,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Future<void> _downloadCurrentLyric() async {
     if (_lyricRawText.trim().isEmpty || _lyricCacheKey.isEmpty) return;
     final source = _lyricSource.startsWith("本地歌词")
-        ? "已下载歌词"
+        ? tr("已下载歌词")
         : _lyricSource;
     lyricCache.write(_lyricCacheKey, _lyricRawText, source);
     final stats = lyricCache.stats();
     if (!mounted) return;
     setState(() {
-      _lyricSource = "本地歌词 · $source";
+      _lyricSource = tr("本地歌词 · {0}", [source]);
     });
-    _log("歌词已下载到本地：${_status.title}（${stats["entries"]} 首）");
+    _log(tr("歌词已下载到本地：{0}（{1} 首）", [_status.title, stats["entries"]]));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(tr("歌词已保存 · 共 {0} 首", [stats["entries"]])),
@@ -4735,16 +4737,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Widget _lyricsPanelBody() {
     late final Widget body;
     if (!_showLyrics) {
-      body = const Center(
+      body = Center(
         child: Text(
-          "歌词面板已关闭",
+          tr("歌词面板已关闭"),
           style: TextStyle(fontSize: 12, color: SonoraColors.text3),
         ),
       );
     } else if (_lyrics.isEmpty) {
-      body = const Center(
+      body = Center(
         child: Text(
-          "服务器未提供歌词，点「更换歌词」从网上搜索。",
+          tr("服务器未提供歌词，点「更换歌词」从网上搜索。"),
           style: TextStyle(fontSize: 12, color: SonoraColors.text3),
         ),
       );
@@ -4801,11 +4803,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             Row(
               children: <Widget>[
                 _artistAvatar(name),
-                const SizedBox(width: 10),
+                SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                       color: SonoraColors.text,
@@ -4851,11 +4853,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               ),
             )
           else
-            const Icon(Icons.album, size: 60, color: SonoraColors.text3),
+            Icon(Icons.album, size: 60, color: SonoraColors.text3),
           SizedBox(height: 8),
           Text(
             title.isEmpty ? tr("未知专辑") : title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
               color: SonoraColors.text,
@@ -4888,9 +4890,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     if (_showArtistInfo) panels.add(_panelShell(tr("歌手信息"), _artistPanelBody()));
     if (_showAlbumInfo) panels.add(_panelShell(tr("专辑信息"), _albumPanelBody()));
     if (panels.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
-          "请播放歌曲并在此处查看歌词。",
+          tr("请播放歌曲并在此处查看歌词。"),
           style: TextStyle(fontSize: 13, color: SonoraColors.text3),
         ),
       );
@@ -5001,14 +5003,14 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                   children: <Widget>[
                     TextButton.icon(
                       onPressed: () => setState(() => _playerOpen = false),
-                      icon: const Icon(Icons.arrow_back, size: 16),
+                      icon: Icon(Icons.arrow_back, size: 16),
                       label: Text(tr("返回曲库"), style: TextStyle(fontSize: 12)),
                     ),
-                    const Spacer(),
+                    Spacer(),
                     _playModeBar(compact: true),
                     SizedBox(width: 8),
                     IconButton(
-                      icon: const Icon(Icons.fullscreen, size: 19),
+                      icon: Icon(Icons.fullscreen, size: 19),
                       color: SonoraColors.primary,
                       tooltip: tr("大屏模式"),
                       onPressed: () => unawaited(_enterFullscreen()),
@@ -5040,11 +5042,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            SizedBox(height: 4),
                             Text(
                               _status.artist.isEmpty
                                   ? ""
-                                  : "艺人 · ${_status.artist}",
+                                  : tr("艺人 · {0}", [_status.artist]),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 13,
@@ -5201,7 +5203,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           ),
           actions: <Widget>[
             IconButton(
-              icon: const Icon(Icons.article_outlined),
+              icon: Icon(Icons.article_outlined),
               tooltip: tr("日志"),
               onPressed: () => _settingsScaffoldKey.currentState?.openEndDrawer(),
             ),
@@ -5273,31 +5275,31 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const Icon(Icons.speaker_group_outlined,
+                    Icon(Icons.speaker_group_outlined,
                         size: 18, color: SonoraColors.primary),
                     SizedBox(width: 8),
                     Text(tr("多房间同步播放"), style: SonoraType.displayOf(15)),
                     if (_syncGroups.isNotEmpty)
                       Text(tr("{0} 组", [_syncGroups.length]),
-                          style: const TextStyle(fontSize: 11, color: SonoraColors.text3)),
-                    const Spacer(),
+                          style: TextStyle(fontSize: 11, color: SonoraColors.text3)),
+                    Spacer(),
                     OutlinedButton.icon(
                       onPressed: (_busy || _syncBusy || !isLms)
                           ? null
                           : () => unawaited(_refreshSyncState()),
-                      icon: const Icon(Icons.refresh, size: 14),
+                      icon: Icon(Icons.refresh, size: 14),
                       label: Text(tr("刷新")),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
                 Text(
                   !isLms
-                      ? "同步播放仅适用于 LMS 模式。请先切到 LMS 曲库并连接。"
+                      ? tr("同步播放仅适用于 LMS 模式。请先切到 LMS 曲库并连接。")
                       : (_playerId == null
-                          ? "尚未连接 LMS 播放器，连接后即可选择同步。"
-                          : "勾选其它播放器加入同步组，主播放器播放时全组同步出声。"),
-                  style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+                          ? tr("尚未连接 LMS 播放器，连接后即可选择同步。")
+                          : tr("勾选其它播放器加入同步组，主播放器播放时全组同步出声。")),
+                  style: TextStyle(fontSize: 11, color: SonoraColors.text3),
                 ),
                 if (isLms && _playerId != null) ...<Widget>[
                   SizedBox(height: 8),
@@ -5314,9 +5316,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                           ? null
                           : (_) => unawaited(_toggleSyncPeer(peer)),
                       title: Text(peer.name,
-                          style: const TextStyle(fontSize: 13)),
+                          style: TextStyle(fontSize: 13)),
                       subtitle: Text(
-                        synced ? "已同步" : (peer.connected ? "在线" : "离线"),
+                        synced ? tr("已同步") : (peer.connected ? tr("在线") : tr("离线")),
                         style: TextStyle(
                             fontSize: 11,
                             color: synced
@@ -5335,7 +5337,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         onPressed: _syncBusy ? null : () => unawaited(_unsyncAllPeers()),
-                        icon: const Icon(Icons.link_off, size: 15),
+                        icon: Icon(Icons.link_off, size: 15),
                         label: Text(tr("解散同步组")),
                       ),
                     ),
@@ -5369,7 +5371,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     final rates = <int>[44100, 48000, 96000, 192000];
     return <Widget>[
       Text(
-        "Navidrome 输出与音质",
+        tr("Navidrome 输出与音质"),
         style: TextStyle(fontWeight: FontWeight.bold),
       ),
       SizedBox(height: 6),
@@ -5407,7 +5409,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           SizedBox(width: 8),
           OutlinedButton.icon(
             onPressed: () => unawaited(_scanNavDevices()),
-            icon: const Icon(Icons.refresh, size: 14),
+            icon: Icon(Icons.refresh, size: 14),
             label: Text(tr("扫描")),
           ),
         ],
@@ -5442,8 +5444,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         dense: true,
         contentPadding: EdgeInsets.zero,
         title: Text(tr("Navidrome 实时频谱")),
-        subtitle: const Text(
-          "仅作用于当前 Navidrome 播放链路；在「音质」页或播放器实时频谱入口查看。",
+        subtitle: Text(
+          tr("仅作用于当前 Navidrome 播放链路；在「音质」页或播放器实时频谱入口查看。"),
         ),
         value: _settings.navVisualization,
         onChanged: (value) async {
@@ -5457,8 +5459,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         dense: true,
         contentPadding: EdgeInsets.zero,
         title: Text(tr("按源采样率重建（实验）")),
-        subtitle: const Text(
-          "切歌时按曲目采样率重建引擎；尚未经 DAC 实测，不保证无 SRC。",
+        subtitle: Text(
+          tr("切歌时按曲目采样率重建引擎；尚未经 DAC 实测，不保证无 SRC。"),
         ),
         value: _settings.navMatchSourceRate,
         onChanged: (value) async {
@@ -5468,9 +5470,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         },
       ),
       ..._eqSummaryWidgets(),
-      const Text(
-        "Navidrome 经 SoLoud 走系统混音器，其他应用仍可发声；"
-        "这不是 Audirvana 式设备独占。",
+      Text(
+        tr("Navidrome 经 SoLoud 走系统混音器，其他应用仍可发声；这不是 Audirvana 式设备独占。"),
         style: TextStyle(fontSize: 11, color: SonoraColors.text3),
       ),
       const Divider(),
@@ -5486,19 +5487,19 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
 
   List<Widget> _serverSettingsWidgets() {
     return <Widget>[
-      const Text(
-        "音乐服务器",
+      Text(
+        tr("音乐服务器"),
         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
       ),
       SizedBox(height: 8),
       ..._serverListWidgets(),
-      const Divider(),
+      Divider(),
       ..._serverDetailWidgets(),
-      if (_busy) const LinearProgressIndicator(),
-      const Divider(),
+      if (_busy) LinearProgressIndicator(),
+      Divider(),
       _statusRow(tr("LMS 版本"), _lmsVersion),
       _statusRow(
-        "播放器数量",
+        tr("播放器数量"),
         _playerCount < 0 ? "-" : "$_playerCount",
       ),
       SizedBox(height: 6),
@@ -5506,31 +5507,31 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _statusRow(tr("核心状态"), _coreStatus),
       _statusRow(tr("OpenSubsonic 状态"), _navStatusText),
       _statusRow(
-        "当前曲库",
+        tr("当前曲库"),
         _activeLibrary == "lms" ? "LMS" : "OpenSubsonic · $_currentServerName",
       ),
-      const SizedBox(height: 12),
-      const Text(
-        "服务器列表可切换/添加/修改/删除；输出设备、DSP 与频谱在独立的「音质」标签页。",
+      SizedBox(height: 12),
+      Text(
+        tr("服务器列表可切换/添加/修改/删除；输出设备、DSP 与频谱在独立的「音质」标签页。"),
         style: TextStyle(fontSize: 12, color: SonoraColors.text3),
       ),
-      const Divider(),
+      Divider(),
       Row(
         children: <Widget>[
-          const Text(
-            "歌词服务器（自定义）",
+          Text(
+            tr("歌词服务器（自定义）"),
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
-          const Spacer(),
+          Spacer(),
           OutlinedButton.icon(
             onPressed: () => unawaited(_showLyricServerDialog()),
-            icon: const Icon(Icons.add, size: 16),
+            icon: Icon(Icons.add, size: 16),
             label: Text(tr("添加")),
           ),
         ],
       ),
-      const Text(
-        "默认只从音乐服务器读取歌词；歌词区点「更换歌词」时才搜索内置 QQ / 网易云 / 酷狗与下列自定义源。",
+      Text(
+        tr("默认只从音乐服务器读取歌词；歌词区点「更换歌词」时才搜索内置 QQ / 网易云 / 酷狗与下列自定义源。"),
         style: TextStyle(fontSize: 11, color: SonoraColors.text3),
       ),
       ..._lyricServerWidgets(),
@@ -5546,7 +5547,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           title: Text(tr("音频链路诊断"), style: SonoraType.displayOf(17)),
           actions: <Widget>[
             IconButton(
-              icon: const Icon(Icons.refresh),
+              icon: Icon(Icons.refresh),
               tooltip: tr("重新诊断"),
               onPressed: _runAudioDiagnostic,
             ),
@@ -5556,37 +5557,36 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           padding: const EdgeInsets.all(16),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: BoxConstraints(maxWidth: 720),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    "USB DAC 原始数据流验证",
+                    tr("USB DAC 原始数据流验证"),
                     style: SonoraType.displayOf(20),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    "诊断依据：squeezelite 的 -a <延迟>:0 禁止 macOS 重采样，"
-                    "-o 指定 USB DAC，并比对核心日志里锁定的采样率与曲目原始采样率。",
+                  SizedBox(height: 6),
+                  Text(
+                    tr("诊断依据：squeezelite 的 -a <延迟>:0 禁止 macOS 重采样，-o 指定 USB DAC，并比对核心日志里锁定的采样率与曲目原始采样率。"),
                     style: TextStyle(fontSize: 12, color: SonoraColors.text2, height: 1.6),
                   ),
-                  const SizedBox(height: 4),
-                  const Text(
+                  SizedBox(height: 4),
+                  Text(
                     lmsExclusiveBoundary,
                     style: TextStyle(fontSize: 11, color: SonoraColors.text3, height: 1.5),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   Row(
                     children: <Widget>[
                       ElevatedButton.icon(
                         onPressed: _runAudioDiagnostic,
-                        icon: const Icon(Icons.play_arrow),
+                        icon: Icon(Icons.play_arrow),
                         label: Text(tr("运行诊断")),
                       ),
                       SizedBox(width: 10),
                       OutlinedButton.icon(
                         onPressed: _audioDiagnostic == null ? null : _exportAudioDiagnostic,
-                        icon: const Icon(Icons.save_alt_outlined),
+                        icon: Icon(Icons.save_alt_outlined),
                         label: Text(tr("导出报告")),
                       ),
                     ],
@@ -5676,55 +5676,55 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       color: SonoraColors.text2,
     );
     final content = <Widget>[
-      const Padding(
+      Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Text("SONORA", style: SonoraType.wordmark),
       ),
       Text(tr("听音室里的音乐播放器"), style: SonoraType.displayOf(20)),
       SizedBox(height: 4),
       Text(
-        "一个专注于本地曲库与网络音乐服务器的桌面播放终端。",
+        tr("一个专注于本地曲库与网络音乐服务器的桌面播放终端。"),
         style: aboutText,
       ),
-      const Divider(height: 28),
+      Divider(height: 28),
       _statusRow(tr("版本"), _appCurrent),
       _statusRow(tr("构建"), _readBuildNumber()),
       _statusRow(tr("平台"), "macOS · Flutter"),
       _statusRow(tr("音乐服务器"), "LMS / Navidrome（Subsonic）"),
       _statusRow(tr("项目主页"), "github.com/songboxiang/sonora"),
-      const Divider(height: 28),
+      Divider(height: 28),
       Text(tr("版权"), style: SonoraType.displayOf(15)),
       SizedBox(height: 6),
       Text(tr("© 2026 Sonora. 保留所有权利。"), style: aboutText),
       Text(
-        "本软件按“原样”提供，不提供任何明示或暗示的保证。",
+        tr("本软件按“原样”提供，不提供任何明示或暗示的保证。"),
         style: aboutText,
       ),
       SizedBox(height: 18),
       Text(tr("致谢"), style: SonoraType.displayOf(15)),
       SizedBox(height: 6),
       Text(
-        "感谢 LMS、Navidrome、squeezelite 与 Flutter 开源社区。",
+        tr("感谢 LMS、Navidrome、squeezelite 与 Flutter 开源社区。"),
         style: aboutText,
       ),
-      const Divider(height: 28),
+      Divider(height: 28),
       Text(tr("音频链路诊断"), style: SonoraType.displayOf(15)),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       Text(
-        "验证送到 USB DAC 的数据是否为绕过 macOS 重采样的原始格式（bit-perfect）。",
+        tr("验证送到 USB DAC 的数据是否为绕过 macOS 重采样的原始格式（bit-perfect）。"),
         style: aboutText,
       ),
-      const SizedBox(height: 8),
+      SizedBox(height: 8),
       Builder(
         builder: (ctx) => ElevatedButton.icon(
           onPressed: () => Navigator.of(ctx).push(
             MaterialPageRoute<void>(builder: (_) => _audioDiagnosticScreen()),
           ),
-          icon: const Icon(Icons.graphic_eq_outlined),
+          icon: Icon(Icons.graphic_eq_outlined),
           label: Text(tr("打开音频诊断")),
         ),
       ),
-      const Divider(height: 28),
+      Divider(height: 28),
       Text(tr("升级与更新"), style: SonoraType.displayOf(15)),
       const SizedBox(height: 6),
       ..._upgradeWidgets(),
@@ -5757,35 +5757,35 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: _appNotes
                 .map(
-                  (n) => Text("· $n", style: const TextStyle(fontSize: 12)),
+                  (n) => Text("· $n", style: TextStyle(fontSize: 12)),
                 )
                 .toList(),
           ),
         ),
-      _field("主体 zip 下载地址（留空则只检查版本）", _appZipUrl),
-      _field("SHA256SUMS 地址（zip 同目录）", _appSumsUrl),
+      _field(tr("主体 zip 下载地址（留空则只检查版本）"), _appZipUrl),
+      _field(tr("SHA256SUMS 地址（zip 同目录）"), _appSumsUrl),
       ElevatedButton.icon(
         onPressed: _busy ? null : () => unawaited(_verifyAppDownload()),
-        icon: const Icon(Icons.download_outlined),
+        icon: Icon(Icons.download_outlined),
         label: Text(tr("下载并校验主体")),
       ),
       if (_appVerify != null)
         _statusRow(
-          "主体校验",
-          "${_appVerify!.ok ? '通过' : '失败'} · ${_appVerify!.stage} · ${_appVerify!.detail}",
+          tr("主体校验"),
+          "${_appVerify!.ok ? tr("通过") : tr("失败")} · ${_appVerify!.stage} · ${_appVerify!.detail}",
         ),
       SizedBox(height: 6),
       ElevatedButton.icon(
         onPressed: (_busy || _appVerify?.ok != true)
             ? null
             : () => unawaited(_installApp()),
-        icon: const Icon(Icons.swap_horiz),
+        icon: Icon(Icons.swap_horiz),
         label: Text(tr("安装替换主体")),
       ),
       if (_appInstall != null)
         _statusRow(
-          "主体替换",
-          "${_appInstall!.ok ? '成功' : '失败'} · ${_appInstall!.stage} · ${_appInstall!.detail}",
+          tr("主体替换"),
+          "${_appInstall!.ok ? tr("成功") : tr("失败")} · ${_appInstall!.stage} · ${_appInstall!.detail}",
         ),
       if (_appBackups.isNotEmpty) ...<Widget>[
         _backupSelector(_appBackups, _appBackupId, (v) {
@@ -5793,39 +5793,39 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         }),
         ElevatedButton.icon(
           onPressed: _busy ? null : () => unawaited(_rollbackApp()),
-          icon: const Icon(Icons.undo),
+          icon: Icon(Icons.undo),
           label: Text(tr("回滚主体")),
         ),
       ],
-      const Divider(),
+      Divider(),
       Text(tr("Squeezelite 核心"), style: TextStyle(fontWeight: FontWeight.bold)),
       _statusRow(tr("当前版本"), _coreCurrent),
       _statusRow(tr("最新版本"), _coreAsset?.displayVersion ?? "-"),
       _statusRow(tr("来源"), _coreAsset?.filename ?? "-"),
       ElevatedButton.icon(
         onPressed: _busy ? null : () => unawaited(_verifyCoreDownload()),
-        icon: const Icon(Icons.download_outlined),
+        icon: Icon(Icons.download_outlined),
         label: Text(tr("下载并校验核心")),
       ),
       if (_coreVerify != null)
         _statusRow(
-          "核心校验",
-          "${_coreVerify!.ok ? '通过' : '失败'} · ${_coreVerify!.stage} · ${_coreVerify!.detail}",
+          tr("核心校验"),
+          "${_coreVerify!.ok ? tr("通过") : tr("失败")} · ${_coreVerify!.stage} · ${_coreVerify!.detail}",
         ),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       ElevatedButton.icon(
         onPressed: (_busy ||
                 _coreVerify?.ok != true ||
                 _coreVerify!.binaryPath.isEmpty)
             ? null
             : () => unawaited(_installCore()),
-        icon: const Icon(Icons.swap_horiz),
+        icon: Icon(Icons.swap_horiz),
         label: Text(tr("安装替换核心")),
       ),
       if (_coreInstall != null)
         _statusRow(
-          "核心替换",
-          "${_coreInstall!.ok ? '成功' : '失败'} · ${_coreInstall!.stage} · ${_coreInstall!.detail}",
+          tr("核心替换"),
+          "${_coreInstall!.ok ? tr("成功") : tr("失败")} · ${_coreInstall!.stage} · ${_coreInstall!.detail}",
         ),
       if (_coreBackups.isNotEmpty) ...<Widget>[
         _backupSelector(_coreBackups, _coreBackupId, (v) {
@@ -5833,7 +5833,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         }),
         ElevatedButton.icon(
           onPressed: _busy ? null : () => unawaited(_rollbackCore()),
-          icon: const Icon(Icons.undo),
+          icon: Icon(Icons.undo),
           label: Text(tr("回滚核心")),
         ),
       ],
@@ -5843,18 +5843,15 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         children: <Widget>[
           ElevatedButton.icon(
             onPressed: _busy ? null : () => unawaited(_checkUpdates()),
-            icon: const Icon(Icons.refresh),
+            icon: Icon(Icons.refresh),
             label: Text(tr("重新检查版本")),
           ),
         ],
       ),
-      if (_busy) const LinearProgressIndicator(),
-      const SizedBox(height: 12),
-      const Text(
-        "替换前自动备份到 ~/Library/Application Support/Sonora/Backups；"
-        "健康检查失败会尝试自动回滚，也可在上方手动选择备份回滚。"
-        "主体替换需重启生效；核心替换会短暂停止核心并自动拉起。"
-        "核心 md5 / 文件大小来自 SourceForge RSS，无需手动填写。",
+      if (_busy) LinearProgressIndicator(),
+      SizedBox(height: 12),
+      Text(
+        tr("替换前自动备份到 ~/Library/Application Support/Sonora/Backups；健康检查失败会尝试自动回滚，也可在上方手动选择备份回滚。主体替换需重启生效；核心替换会短暂停止核心并自动拉起。核心 md5 / 文件大小来自 SourceForge RSS，无需手动填写。"),
         style: TextStyle(fontSize: 12),
       ),
     ];
@@ -5875,7 +5872,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         automaticallyImplyLeading: false,
         centerTitle: false,
         titleSpacing: 0,
-        title: const Padding(
+        title: Padding(
           padding: EdgeInsets.only(left: 86),
           child: Text("SONORA", style: SonoraType.wordmark),
         ),
@@ -5883,7 +5880,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           SizedBox(
             width: 34,
             child: IconButton(
-              icon: const Icon(Icons.playlist_play, size: 18),
+              icon: Icon(Icons.playlist_play, size: 18),
               tooltip: tr("自建歌单"),
               padding: EdgeInsets.zero,
               onPressed: () {
@@ -5896,7 +5893,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           SizedBox(
             width: 34,
             child: IconButton(
-              icon: const Icon(Icons.article_outlined, size: 17),
+              icon: Icon(Icons.article_outlined, size: 17),
               tooltip: tr("日志"),
               padding: EdgeInsets.zero,
               onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
@@ -5905,7 +5902,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
           SizedBox(
             width: 34,
             child: PopupMenuButton<String>(
-              icon: const Icon(Icons.settings_outlined, size: 17),
+              icon: Icon(Icons.settings_outlined, size: 17),
               tooltip: tr("设置"),
               padding: EdgeInsets.zero,
               onSelected: (value) {
@@ -6105,10 +6102,10 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       children: <Widget>[
         Expanded(
           child: Text(
-            "连接状态：${_activeLibrary == "lms" ? "$_lmsVersion · $_coreStatus · $_settings.lmsName" : "$_navStatusText · $_currentServerName"}",
+            tr("连接状态：{0}", [_activeLibrary == "lms" ? "$_lmsVersion · $_coreStatus · $_settings.lmsName" : "$_navStatusText · $_currentServerName"]),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+            style: TextStyle(fontSize: 11, color: SonoraColors.text3),
           ),
         ),
         TextButton.icon(
@@ -6141,11 +6138,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         Card(
           child: ListTile(
             dense: true,
-            leading: const Icon(Icons.lyrics_outlined),
-            title: Text(server.name, style: const TextStyle(fontSize: 12)),
+            leading: Icon(Icons.lyrics_outlined),
+            title: Text(server.name, style: TextStyle(fontSize: 12)),
             subtitle: Text(
-              "搜索：${server.searchUrl}\n歌词：${server.lyricUrl}",
-              style: const TextStyle(fontSize: 11, color: SonoraColors.text3),
+              tr("搜索：{0}\n歌词：{1}", [server.searchUrl, server.lyricUrl]),
+              style: TextStyle(fontSize: 11, color: SonoraColors.text3),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -6154,7 +6151,7 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
               children: <Widget>[
                 IconButton(
                   tooltip: tr("编辑歌词服务器"),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  icon: Icon(Icons.edit_outlined, size: 18),
                   onPressed: () => unawaited(_showLyricServerDialog(server)),
                 ),
                 IconButton(
@@ -6188,8 +6185,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       builder: (_) => AlertDialog(
         backgroundColor: SonoraColors.surface,
         title: Text(
-          existing == null ? "添加歌词服务器" : "编辑歌词服务器",
-          style: const TextStyle(color: SonoraColors.text, fontSize: 15),
+          existing == null ? tr("添加歌词服务器") : tr("编辑歌词服务器"),
+          style: TextStyle(color: SonoraColors.text, fontSize: 15),
         ),
         content: SizedBox(
           width: 520,
@@ -6197,32 +6194,31 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Text(
-                "URL 模板支持 {query} / {id} / {accesskey}。搜索返回 songs 数组，"
-                "歌词返回 lyric / lrc / content 或纯 LRC 文本。",
+              Text(
+                tr("URL 模板支持 {query} / {id} / {accesskey}。搜索返回 songs 数组，歌词返回 lyric / lrc / content 或纯 LRC 文本。"),
                 style: TextStyle(fontSize: 11, color: SonoraColors.text3),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               TextField(
                 controller: name,
                 style: fieldStyle,
-                decoration: const InputDecoration(labelText: "名称", isDense: true),
+                decoration: InputDecoration(labelText: tr("名称"), isDense: true),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               TextField(
                 controller: search,
                 style: fieldStyle,
-                decoration: const InputDecoration(
-                  labelText: "搜索 URL 模板",
+                decoration: InputDecoration(
+                  labelText: tr("搜索 URL 模板"),
                   isDense: true,
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               TextField(
                 controller: lyric,
                 style: fieldStyle,
-                decoration: const InputDecoration(
-                  labelText: "歌词 URL 模板",
+                decoration: InputDecoration(
+                  labelText: tr("歌词 URL 模板"),
                   isDense: true,
                 ),
               ),
@@ -6353,14 +6349,14 @@ class _LyricPickerDialogState extends State<_LyricPickerDialog> {
         _hits = hits;
         _loading = false;
         if (hits.isEmpty) {
-          _error = "没有找到歌词，可换个关键词，或在设置里添加自定义歌词服务器。";
+          _error = tr("没有找到歌词，可换个关键词，或在设置里添加自定义歌词服务器。");
         }
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = "搜索失败 ${e.toString().split('\n').first}";
+        _error = tr("搜索失败 {0}", [e.toString().split('\n').first]);
       });
     }
   }
@@ -6373,7 +6369,7 @@ class _LyricPickerDialogState extends State<_LyricPickerDialog> {
       if (raw.trim().isEmpty) {
         setState(() {
           _loading = false;
-          _error = "该结果没有返回歌词内容";
+          _error = tr("该结果没有返回歌词内容");
         });
         return;
       }
@@ -6388,7 +6384,7 @@ class _LyricPickerDialogState extends State<_LyricPickerDialog> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = "获取歌词失败 ${e.toString().split('\n').first}";
+        _error = tr("获取歌词失败 {0}", [e.toString().split('\n').first]);
       });
     }
   }
@@ -6397,8 +6393,8 @@ class _LyricPickerDialogState extends State<_LyricPickerDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: SonoraColors.surface,
-      title: const Text(
-        "更换歌词",
+      title: Text(
+        tr("更换歌词"),
         style: TextStyle(color: SonoraColors.text, fontSize: 16),
       ),
       content: SizedBox(
@@ -6412,12 +6408,12 @@ class _LyricPickerDialogState extends State<_LyricPickerDialog> {
                 Expanded(
                   child: TextField(
                     controller: _keyword,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       color: SonoraColors.text,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: "歌曲名 艺人",
+                    decoration: InputDecoration(
+                      labelText: tr("歌曲名 艺人"),
                       isDense: true,
                     ),
                     onSubmitted: (_) => unawaited(_search()),
