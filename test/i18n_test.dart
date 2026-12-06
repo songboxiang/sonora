@@ -92,6 +92,21 @@ void main() {
     expect(tr("专辑简介"), "앨범 소개");
   });
 
+
+  test("playback mode labels and switch toast are translated", () {
+    appLocaleNotifier.value = AppLocale.en;
+    expect(tr("顺序播放"), "Sequential");
+    expect(tr("列表循环"), "Repeat all");
+    expect(tr("单曲循环"), "Repeat one");
+    expect(tr("随机播放"), "Shuffle");
+    expect(tr("播放模式：{0}", [tr("单曲循环")]), "Play mode: Repeat one");
+    expect(tr("切换完成 · {0}", ["LMS"]), "Switched to LMS");
+    appLocaleNotifier.value = AppLocale.ja;
+    expect(tr("单曲循环"), "1 曲リピート");
+    appLocaleNotifier.value = AppLocale.ko;
+    expect(tr("随机播放"), "셔플");
+  });
+
   test("professional terms are not translated", () {
     for (final locale in AppLocale.values.where((l) => l != AppLocale.zh)) {
       appLocaleNotifier.value = locale;

@@ -2281,11 +2281,16 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       await _stopCore();
       await _saveSettings();
       _settingsRevision.value++;
-      // Do not hold the settings UI hostage to probing plus three concurrent
-      // catalogue fetches. The background refresh reports its own connection
-      // status, so the server page updates in place while staying usable.
-      unawaited(_loadAlbums(force: true, quiet: true));
-      if (mounted) _settingsRevision.value++;
+      // Wait for the new server's catalogue before releasing the spinner, so
+      // returning to Library/Player never lands on a transient empty view.
+      await _loadAlbums(force: true, quiet: true).timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => _log("切换服务器后曲库加载超时，先展示已缓存数据"),
+      );
+      if (mounted) {
+        _settingsRevision.value++;
+        _showToast(tr("切换完成 · {0}", [server.name]));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2305,7 +2310,8 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     setState(() {
       _activeLibrary = id;
       _source = id;
-      _busy = false;
+      // Keep the spinner up until the new library is actually populated.
+      _busy = true;
       _selectedServerKey = id == "lms" ? "lms" : _settings.activeServerId;
       _navResolvedHost = "";
       _navResolvedServerId = "";
@@ -2329,6 +2335,11 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
         Duration(seconds: 2),
         onTimeout: () => _log("停止 OpenSubsonic 播放超时，继续切换"),
       );
+      // The SoLoud FFT subscription keeps feeding _spectrumBars after stop.
+      // Detach it, otherwise it overwrites the LMS reader and the spectrum
+      // looks dead until the switch is toggled again.
+      await _visualSub?.cancel();
+      _visualSub = null;
     } else {
       await _stopCore();
     }
@@ -2337,21 +2348,29 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
     _log(id == "lms"
         ? tr("切换到 LMS 曲库，后台开启引擎并加载曲库")
         : tr("切换到 OpenSubsonic 曲库（{0}），后台加载曲库", [_currentServerName]));
-    unawaited(() async {
-      try {
-        if (id == "lms") {
-          await _connect();
-          await _loadLmsAlbums();
-        } else {
-          await _loadAlbums();
-        }
-      } catch (e) {
-        _log("切换曲库后台加载失败 ${e.toString().split('\n').first}");
-      } finally {
-        if (mounted) _settingsRevision.value++;
+    try {
+      if (id == "lms") {
+        await _connect().timeout(
+          const Duration(seconds: 25),
+          onTimeout: () => _log("连接 LMS 超时，先展示已缓存曲库"),
+        );
+        await _loadLmsAlbums();
+        // Attach even when the core survived the switch: _startCore returns
+        // early in that case and used to leave the spectrum reader detached.
+        _startLmsVis(CoreRunner.resolveMac(null));
+      } else {
+        await _loadAlbums();
       }
-    }());
-    await _saveSettings();
+    } catch (e) {
+      _log("切换曲库后台加载失败 ${e.toString().split('\n').first}");
+    } finally {
+      await _saveSettings();
+      if (mounted) {
+        setState(() => _busy = false);
+        _settingsRevision.value++;
+        _showToast(tr("切换完成 · {0}", [id == "lms" ? "LMS" : _currentServerName]));
+      }
+    }
   }
 
   Future<void> _loadLmsAlbums({bool force = false}) async {
@@ -2479,6 +2498,9 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
   Future<void> _startCore(LmsTarget target) async {
     if (_runner != null) {
       _log("核心已在运行，跳过重复启动");
+      // A core can survive a library switch while the visualization reader
+      // was detached. Re-attach it so LMS spectrum works without toggling.
+      _startLmsVis(CoreRunner.resolveMac(null));
       return;
     }
     final playerName = _coreParams.playerName;
@@ -3896,48 +3918,6 @@ class _SonoraHomeState extends State<SonoraHome> with WidgetsBindingObserver {
       _lyricRawText = localLyric?["raw"] ?? "";
       _lyricCacheKey = lyricCacheKey(_status.title, _status.artist, _status.album);
     });
-  }
-
-  static const _modeIcons = <PlayMode, IconData>{
-    PlayMode.sequential: Icons.arrow_forward,
-    PlayMode.loopAll: Icons.repeat,
-    PlayMode.loopOne: Icons.repeat_one,
-    PlayMode.shuffle: Icons.shuffle,
-  };
-
-  Widget _playModeBar({bool compact = false}) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: PlayMode.values.map((mode) {
-        final active = mode == _playMode;
-        final button = IconButton(
-          icon: Icon(
-            _modeIcons[mode],
-            size: compact ? 20 : 22,
-            color: active ? SonoraColors.primary : SonoraColors.text3,
-          ),
-          tooltip: mode.label,
-          onPressed: () async {
-            await _setPlayMode(mode);
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(tr("播放模式：{0}", [mode.label])),
-                duration: const Duration(milliseconds: 1400),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          },
-        );
-        return Container(
-          decoration: BoxDecoration(
-            color: active ? const Color(0x33E3A45A) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: button,
-        );
-      }).toList(),
-    );
   }
 
   static const _infoLabels = <String, String>{

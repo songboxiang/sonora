@@ -488,4 +488,10 @@ const Map<String, String> enStrings = <String, String>{
   "{0} 条 · {1} KiB · 最旧 {2} 天\n过期与超出 8 MiB 的条目会在启动时自动清理。": "{0} entries · {1} KiB · oldest {2} days\nExpired entries and those over 8 MiB are cleaned automatically at startup.",
   "{0} MB · {1} 个文件": "{0} MB · {1} files",
   "独占输出只让 squeezelite 禁止 macOS 重采样（-a <延迟>:0），按曲目原始采样率直连 DAC；系统混音器仍在，其他应用仍可发声，不等同于 Audirvana 式设备独占。": "Exclusive output only tells squeezelite to disable macOS resampling (-a <latency>:0) and connect to the DAC at the track source rate; the system mixer remains, other apps can still play sound, and this is not Audirvana-style device exclusivity.",
+  "顺序播放": "Sequential",
+  "列表循环": "Repeat all",
+  "单曲循环": "Repeat one",
+  "随机播放": "Shuffle",
+  "切换完成 · {0}": "Switched to {0}",
+  "切换完成": "Switch complete",
 };

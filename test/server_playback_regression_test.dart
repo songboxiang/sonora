@@ -50,8 +50,26 @@ void main() {
     );
   });
 
-  test("catalogue refresh is non-blocking and always reports a status", () {
-    expect(mainSource, contains("unawaited(_loadAlbums(force: true, quiet: true))"));
+
+  test("LMS spectrum reattaches after a library switch", () {
+    final vis = File("lib/home_vis.dart").readAsStringSync();
+    expect(vis, contains("_lmsVis!.shmName == shmName"));
+    // A surviving core used to skip its vis attach entirely; the SoLoud FFT
+    // subscription also kept overwriting the LMS bars after the switch.
+    expect(
+      mainSource.after('核心已在运行，跳过重复启动').before('}'),
+      contains("_startLmsVis"),
+    );
+    expect(mainSource, contains("await _visualSub?.cancel();"));
+    expect(mainSource, contains("_startLmsVis(CoreRunner.resolveMac(null));"));
+  });
+
+  test("server switch waits for catalogue refresh and reports completion", () {
+    // The spinner must stay up until the new server's library is populated;
+    // otherwise returning to Library shows a transient empty view.
+    expect(mainSource, contains("await _loadAlbums(force: true, quiet: true).timeout("));
+    expect(mainSource, contains("await _loadLmsAlbums();"));
+    expect(mainSource, contains('tr("切换完成 · {0}"'));
     expect(mainSource, contains("Future<void> _loadAlbums({bool force = false, bool quiet = false})"));
     expect(mainSource.after("final target = _navidromeTarget();"), contains('"未连接 · 凭证不完整"'));
     expect(mainSource.after("曲库加载失败"), contains('"未连接 · 曲库加载失败"'));

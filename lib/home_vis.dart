@@ -7,6 +7,10 @@ part of "main.dart";
 /// squeezelite's `-v` flag and never touches bit-perfect output parameters.
 extension _SonoraHomeVisMethods on _SonoraHomeState {
   void _startLmsVis(String mac) {
+    final shmName = CoreRunner.visShmName(mac);
+    // Idempotent: switching libraries may re-enter here while the reader is
+    // already attached. Restarting it would blank the bars for a beat.
+    if (_lmsVis != null && _lmsVis!.shmName == shmName) return;
     _lmsVis?.stop();
     _lmsVis = null;
     if (!_coreParams.visualization) {
@@ -14,7 +18,7 @@ extension _SonoraHomeVisMethods on _SonoraHomeState {
       return;
     }
     _lmsVis = LmsVisReader(
-      shmName: CoreRunner.visShmName(mac),
+      shmName: shmName,
       onBars: (bars) {
         if (!mounted) return;
         _spectrumBars.value = bars ?? const <double>[];

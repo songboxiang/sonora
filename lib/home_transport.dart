@@ -433,4 +433,62 @@ extension _SonoraHomeTransportMethods on _SonoraHomeState {
 
   /// Prefer the LAN address; fall back to the WAN domain when ping fails.
   /// The chosen host is cached per server so polling does not re-probe.
+
+  static const _modeIcons = <PlayMode, IconData>{
+    PlayMode.sequential: Icons.arrow_forward,
+    PlayMode.loopAll: Icons.repeat,
+    PlayMode.loopOne: Icons.repeat_one,
+    PlayMode.shuffle: Icons.shuffle,
+  };
+
+  /// Lightweight toast: dark translucent chip that never covers the artwork
+  /// for long. Reused by transient controls such as playback-mode changes.
+  void _showToast(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(fontSize: 12, color: SonoraColors.text),
+        ),
+        backgroundColor: SonoraColors.panel.withValues(alpha: 0.82),
+        duration: const Duration(milliseconds: 900),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    );
+  }
+
+  Widget _playModeBar({bool compact = false}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: PlayMode.values.map((mode) {
+        final active = mode == _playMode;
+        final button = IconButton(
+          icon: Icon(
+            _modeIcons[mode],
+            size: compact ? 20 : 22,
+            color: active ? SonoraColors.primary : SonoraColors.text3,
+          ),
+          tooltip: tr(mode.label),
+          onPressed: () async {
+            await _setPlayMode(mode);
+            if (!mounted) return;
+            _showToast(tr("播放模式：{0}", [tr(mode.label)]));
+          },
+        );
+        return Container(
+          decoration: BoxDecoration(
+            color: active ? const Color(0x33E3A45A) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: button,
+        );
+      }).toList(),
+    );
+  }
 }
